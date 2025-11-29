@@ -4,7 +4,7 @@ on:
   push:
     branches: ['*']
   pull_request:
-    branches: [main]
+    branches: [master]
   schedule:
     # Run weekly security checks on Mondays at 9am UTC
     - cron: '0 9 * * 1'

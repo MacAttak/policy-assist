@@ -28,9 +28,7 @@ export const gradeDocuments = tool({
     query: z.string().describe('The original user query'),
     documents: z
       .string()
-      .describe(
-        'The retrieved document content from file_search to evaluate'
-      ),
+      .describe('The retrieved document content from file_search to evaluate'),
   }),
   async execute({ query, documents }) {
     policyLogger.debug('Grading documents for relevance', {
@@ -45,7 +43,8 @@ export const gradeDocuments = tool({
         verdict: 'not_relevant',
         reasoning:
           'No substantial policy content was retrieved. The search returned empty or minimal results.',
-        suggestion: 'Try transforming the query with more specific policy terminology.',
+        suggestion:
+          'Try transforming the query with more specific policy terminology.',
       });
     }
 
@@ -261,7 +260,9 @@ export const verifyGrounding = tool({
     });
 
     // Extract factual claims from response (sentences with specific statements)
-    const sentences = response.split(/[.!?]+/).filter((s) => s.trim().length > 10);
+    const sentences = response
+      .split(/[.!?]+/)
+      .filter((s) => s.trim().length > 10);
     const docLower = source_documents.toLowerCase();
 
     // Check each sentence for grounding
@@ -355,7 +356,8 @@ export const formatCitations = tool({
     });
 
     // Extract Policy URLs from source documents (format: **Policy URL:** https://...)
-    const urlPattern = /\*\*Policy URL:\*\*\s*(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\s\n]+)/g;
+    const urlPattern =
+      /\*\*Policy URL:\*\*\s*(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\s\n]+)/g;
     const foundUrls = new Map<string, { title: string; url: string }>();
 
     let urlMatch;
@@ -367,7 +369,10 @@ export const formatCitations = tool({
 
       if (!foundUrls.has(url)) {
         // Try to find the title near the URL (usually on line before or in # heading)
-        const titlePattern = new RegExp(`#\\s*([^\\n]+)(?:[\\s\\S]*?\\*\\*Policy URL:\\*\\*\\s*${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i');
+        const titlePattern = new RegExp(
+          `#\\s*([^\\n]+)(?:[\\s\\S]*?\\*\\*Policy URL:\\*\\*\\s*${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`,
+          'i'
+        );
         const titleMatch = source_documents.match(titlePattern);
         const title = titleMatch ? titleMatch[1].trim() : code;
         foundUrls.set(url, { title, url });
@@ -390,7 +395,9 @@ export const formatCitations = tool({
               // Try to construct URL from policy code
               const codeMatch = clean.match(/pd-?\d{4}-?\d{4}/i);
               if (codeMatch) {
-                const normalizedCode = codeMatch[0].toLowerCase().replace(/pd(\d{4})(\d{4})/i, 'pd-$1-$2');
+                const normalizedCode = codeMatch[0]
+                  .toLowerCase()
+                  .replace(/pd(\d{4})(\d{4})/i, 'pd-$1-$2');
                 const url = `https://education.nsw.gov.au/policy-library/policies/${normalizedCode}`;
                 foundUrls.set(url, { title: clean, url });
               } else {

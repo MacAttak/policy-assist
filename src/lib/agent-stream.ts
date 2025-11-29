@@ -86,10 +86,14 @@ export async function* runPolicyAgentStream(
       // Check if result is an async iterable (streaming)
       if (
         result &&
-        typeof (result as unknown as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function'
+        typeof (result as unknown as AsyncIterable<unknown>)[
+          Symbol.asyncIterator
+        ] === 'function'
       ) {
         // Process streaming events - Agent SDK may send incremental or full content
-        for await (const event of result as unknown as AsyncIterable<Record<string, unknown>>) {
+        for await (const event of result as unknown as AsyncIterable<
+          Record<string, unknown>
+        >) {
           if (
             event.type === 'raw_model_stream_event' ||
             event.type === 'text_delta'
@@ -103,13 +107,17 @@ export async function* runPolicyAgentStream(
               // Otherwise, extract only the new part
               let newContent = content as string;
               if ((content as string).startsWith(accumulatedContent)) {
-                newContent = (content as string).slice(accumulatedContent.length);
+                newContent = (content as string).slice(
+                  accumulatedContent.length
+                );
               } else if (
                 accumulatedContent &&
                 (content as string).includes(accumulatedContent)
               ) {
                 // Content contains accumulated, extract what's new
-                const startIdx = (content as string).indexOf(accumulatedContent);
+                const startIdx = (content as string).indexOf(
+                  accumulatedContent
+                );
                 newContent = (content as string).slice(
                   startIdx + accumulatedContent.length
                 );
@@ -177,7 +185,8 @@ export async function* runPolicyAgentStream(
         }
       } else {
         // Fallback: simulate streaming by chunking the response intelligently
-        const response = ((result as unknown as Record<string, unknown>).finalOutput ?? '') as string;
+        const response = ((result as unknown as Record<string, unknown>)
+          .finalOutput ?? '') as string;
 
         // Chunk by words for natural reading speed
         // Split by whitespace to preserve words, then chunk intelligently
@@ -227,9 +236,10 @@ export async function* runPolicyAgentStream(
 
         updatedHistory = [
           ...fullHistory,
-          ...(((result as unknown as Record<string, unknown>).newItems || []) as Array<Record<string, unknown>>).map(
-            (item) => (item.rawItem || item) as AgentInputItem
-          ),
+          ...(
+            ((result as unknown as Record<string, unknown>).newItems ||
+              []) as Array<Record<string, unknown>>
+          ).map((item) => (item.rawItem || item) as AgentInputItem),
         ];
       }
     } catch (error) {

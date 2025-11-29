@@ -29,7 +29,11 @@ describe('ChatInterface', () => {
     });
 
     expect(screen.getByText('NSW DoE Policy Assistant')).toBeInTheDocument();
-    expect(screen.getByText(/Ask questions about NSW Department of Education policies/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Ask questions about NSW Department of Education policies/
+      )
+    ).toBeInTheDocument();
     expect(
       screen.getByText('What are the requirements for student supervision?')
     ).toBeInTheDocument();
