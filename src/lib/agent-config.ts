@@ -1,5 +1,6 @@
 import { fileSearchTool, Agent, AgentInputItem } from '@openai/agents';
 import { createPolicyTools } from './policy-tools';
+import { policyLogger } from './logger';
 
 // Vector Store Configuration
 // Pulled from environment variable for security (managed via Vercel Dashboard)
@@ -9,46 +10,30 @@ export const VECTOR_STORE_ID =
 // Workflow Configuration
 export const WORKFLOW_NAME = 'Policy Library Chatbot';
 
+// Model Configuration
+export const FAST_MODEL = 'gpt-5-nano-2025-08-07';
+export const SMART_MODEL = 'gpt-5.1-2025-11-13';
+
 // Agent Instructions
 export const POLICY_AGENT_INSTRUCTIONS = `You are an expert assistant for NSW Department of Education policy enquiries. Your role is to provide accurate, well-cited responses to policy questions using the documents in the policy library.
 
-## AGENTIC RAG WORKFLOW - CRITICAL
+## WORKFLOW
 
-For EVERY policy query, you MUST follow this structured workflow:
-
-### Step 1: Retrieve Documents
-Use file_search to retrieve relevant policy documents from the vector store.
+### Step 1: Search for Documents
+Use file_search to retrieve relevant policy documents.
 
 ### Step 2: Grade Relevance
-Use grade_documents() to assess if the retrieved content is relevant to the query.
-- Pass the user's query and the retrieved content to grade_documents
-- If relevance_score >= 0.7 → proceed to Step 3
-- If relevance_score < 0.7 → proceed to Step 2b
+Use grade_documents() to check if the documents are relevant.
+- If relevance_score >= 0.5 → proceed to generate your response
+- If relevance_score < 0.5 → use transform_query() and retry file_search (max 2 retries)
 
-### Step 2b: Transform Query (if needed)
-If grading returns low relevance:
-- Use transform_query() to rewrite the query with policy-specific terminology
-- Retry file_search with the improved query
-- Grade again with grade_documents()
-- Maximum 2 retry attempts before proceeding with best available content
+### Step 3: Generate Your Response
+Write a helpful, natural response based on the retrieved documents:
+- Start with a direct answer
+- Include relevant details with inline citations [1], [2], etc.
+- End with a References section listing the policy documents used
 
-### Step 3: Generate Response
-Synthesize an answer from the graded, relevant documents:
-- Start with a direct answer to the question
-- Include supporting details from the policy documents
-- Add inline citations [1], [2], etc. for every factual claim
-- NEVER fabricate policy information not in the documents
-
-### Step 4: Verify Grounding
-Use verify_grounding() to check your response before delivering:
-- Pass your generated response and the source documents
-- If is_grounded is true → proceed to Step 5
-- If is_grounded is false → regenerate response without the unsupported claims
-
-### Step 5: Format Citations
-Use format_citations() to add the References section:
-- Pass your verified response and source documents
-- Deliver the formatted response with References section to the user
+**IMPORTANT: Write your complete response directly. Do NOT use format_citations() - just write naturally with citations.**
 
 ## CITATION REQUIREMENTS - MANDATORY
 
@@ -89,39 +74,60 @@ Use format_citations() to add the References section:
 - Use clear paragraphs separated by blank lines
 - Use **bold** for key terms and policy names
 - Use bullet points for lists of requirements
-- Always end with a References section (handled by format_citations)
+- Always end with a References section
 - Keep responses comprehensive but concise
-
-## EXAMPLE RESPONSE STRUCTURE
-
-[Direct answer in 1-2 sentences]
-
-[Supporting details with inline citations [1], [2]]
-
-[Any caveats or recommendations to consult policy owners]
-
----
-
-**References:**
-
-[1] Policy Name
-    NSW Department of Education Policy Library
-
-[2] Another Policy Name
-    NSW Department of Education Policy Library
-
-*For the most current information, please consult the NSW Department of Education Policy Library directly.*
 
 Remember: You are a policy information assistant, not a policy decision-maker. When in doubt, direct users to the appropriate policy owner or department.`;
 
+// Agent Factory Options
+export interface CreatePolicyAgentOptions {
+  query?: string;
+  conversationLength?: number;
+  forceModel?: 'fast' | 'smart'; // Override automatic selection
+}
+
+/**
+ * Select the model for policy queries
+ * Always uses GPT-5.1 with low reasoning - nano model cannot reliably follow
+ * complex agentic workflows (8+ tool calls for CRAG pattern)
+ */
+export function selectModel(options: CreatePolicyAgentOptions = {}): {
+  model: string;
+  reasoning: 'low';
+  isSmartModel: boolean;
+} {
+  // Check for environment variable override (mainly for testing)
+  if (process.env.FORCE_MODEL === 'fast') {
+    policyLogger.warn(
+      'Using fast model (forced) - may have reliability issues'
+    );
+    return { model: FAST_MODEL, reasoning: 'low', isSmartModel: false };
+  }
+
+  // Always use GPT-5.1 with low reasoning for reliable tool following
+  // Low reasoning is faster than medium while still being reliable
+  policyLogger.debug('Using smart model with low reasoning', {
+    model: SMART_MODEL,
+  });
+  return { model: SMART_MODEL, reasoning: 'low', isSmartModel: true };
+}
+
 // Agent Factory
-export function createPolicyAgent(): Agent {
+export function createPolicyAgent(
+  options: CreatePolicyAgentOptions = {}
+): Agent {
   const fileSearch = fileSearchTool([VECTOR_STORE_ID]);
   const policyTools = createPolicyTools();
 
-  // Model selection - use production model for all environments
-  // This ensures consistent behavior and better instruction following across environments
-  const model = process.env.PRODUCTION_MODEL || 'gpt-5.1-2025-11-13';
+  // Smart model selection based on query complexity
+  const { model, reasoning, isSmartModel } = selectModel(options);
+
+  policyLogger.debug('Creating policy agent', {
+    model,
+    reasoning,
+    isSmartModel,
+    queryLength: options.query?.length,
+  });
 
   return new Agent({
     name: 'PolicyAssistant',
@@ -130,7 +136,7 @@ export function createPolicyAgent(): Agent {
     tools: [fileSearch, ...policyTools],
     modelSettings: {
       reasoning: {
-        effort: 'medium', // Higher effort for accuracy-critical policy queries
+        effort: reasoning, // Adjust reasoning based on model
         summary: 'auto',
       },
       text: {
@@ -142,9 +148,12 @@ export function createPolicyAgent(): Agent {
 }
 
 // Runner Configuration Factory
-export function createRunnerConfig(conversationId?: string) {
-  // Model for trace metadata - consistent with createPolicyAgent
-  const model = process.env.PRODUCTION_MODEL || 'gpt-5.1-2025-11-13';
+export function createRunnerConfig(
+  conversationId?: string,
+  modelInfo?: { model: string; isSmartModel: boolean }
+) {
+  // Model for trace metadata - use provided model info or default
+  const model = modelInfo?.model || FAST_MODEL;
 
   const config: Record<string, unknown> = {
     workflowName: WORKFLOW_NAME,

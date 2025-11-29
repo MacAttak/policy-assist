@@ -30,59 +30,46 @@ An AI-powered policy assistant demonstrating **Agentic RAG patterns** for queryi
 │           │◀──────────────────────────────────────┘                        │
 │           ▼                        Retry with improved query               │
 │   ┌───────────────┐                                                         │
-│   │ Generate      │                                                         │
+│   │ Generate      │ ──── GPT-5.1 with inline citations [1], [2], etc.      │
 │   │ Response      │                                                         │
 │   └───────────────┘                                                         │
 │           │                                                                 │
 │           ▼                                                                 │
 │   ┌───────────────┐                                                         │
-│   │ Verify        │ ──── Anti-hallucination check                          │
-│   │ Grounding     │                                                         │
-│   └───────────────┘                                                         │
-│           │                                                                 │
-│           ▼                                                                 │
-│   ┌───────────────┐                                                         │
-│   │ Format        │ ──── Clickable policy links [1], [2], etc.             │
+│   │ Post-Process  │ ──── Extract Policy URLs, add clickable links          │
 │   │ Citations     │                                                         │
 │   └───────────────┘                                                         │
 │           │                                                                 │
 │           ▼                                                                 │
-│   Grounded Response with References                                         │
+│   Response with Clickable Policy References                                 │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Agentic RAG Patterns
 
-This project implements three key agentic patterns for reliable policy retrieval:
+This project implements key agentic patterns for reliable policy retrieval:
 
 ### 1. Corrective RAG Loop
 
 When initial retrieval yields low-relevance results, the agent:
 
-- **Grades** retrieved documents using LLM-as-Judge pattern
+- **Grades** retrieved documents using heuristic relevance scoring
 - **Transforms** the query with policy-specific terminology
-- **Retries** retrieval with the improved query
+- **Retries** retrieval with the improved query (max 2 retries)
 
 ```typescript
 // Example: "phone policy" → "NSW Department of Education mobile device policy procedure telecommunications"
 ```
 
-### 2. Grounding Verification
-
-Before delivering responses, the agent verifies claims are grounded in source documents:
-
-- Extracts factual statements from the response
-- Checks each statement against retrieved policy content
-- Flags unsupported claims for regeneration
-
-### 3. Citation Formatting
+### 2. Citation Link Processing
 
 Responses include clickable citations linking to official policy documents:
 
 - Inline markers `[1]`, `[2]` reference specific policies
-- References section with markdown links to NSW DoE Policy Library
-- Policy URLs extracted from embedded document metadata
+- **Policy URLs extracted from vector store metadata** (embedded during indexing)
+- Post-processing converts policy codes (e.g., `PD-2023-0480`) to clickable links
+- Handles Unicode dash variants (en-dash, non-breaking hyphen) from LLM output
 
 ## Features
 
@@ -95,15 +82,15 @@ Responses include clickable citations linking to official policy documents:
 
 ## Tech Stack
 
-| Layer         | Technology                         |
-| ------------- | ---------------------------------- |
-| Framework     | Next.js 16 (App Router, Turbopack) |
-| AI Agent      | OpenAI Agent SDK + File Search     |
-| Auth          | Clerk                              |
-| Rate Limiting | Vercel KV (Redis)                  |
-| Observability | HoneyHive + OpenTelemetry          |
-| Styling       | Tailwind CSS + shadcn/ui           |
-| Deployment    | Vercel                             |
+| Layer         | Technology                               |
+| ------------- | ---------------------------------------- |
+| Framework     | Next.js 16 (App Router, Turbopack)       |
+| AI Agent      | OpenAI Agent SDK + GPT-5.1 + File Search |
+| Auth          | Clerk                                    |
+| Rate Limiting | Vercel KV (Redis)                        |
+| Observability | HoneyHive                                |
+| Styling       | Tailwind CSS + shadcn/ui                 |
+| Deployment    | Vercel                                   |
 
 ## Quick Start
 
@@ -135,17 +122,17 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ## Environment Variables
 
-| Variable                            | Description                        |
-| ----------------------------------- | ---------------------------------- |
-| `OPENAI_API_KEY`                    | OpenAI API key                     |
-| `OPENAI_VECTOR_STORE_ID`            | Vector Store with policy documents |
-| `PRODUCTION_MODEL`                  | Model override (default: gpt-4.1)  |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                   |
-| `CLERK_SECRET_KEY`                  | Clerk secret key                   |
-| `KV_REST_API_URL`                   | Vercel KV URL                      |
-| `KV_REST_API_TOKEN`                 | Vercel KV token                    |
-| `HONEYHIVE_API_KEY`                 | HoneyHive observability key        |
-| `HONEYHIVE_PROJECT`                 | HoneyHive project name             |
+| Variable                            | Description                                    |
+| ----------------------------------- | ---------------------------------------------- |
+| `OPENAI_API_KEY`                    | OpenAI API key                                 |
+| `OPENAI_VECTOR_STORE_ID`            | Vector Store with policy documents             |
+| `FORCE_MODEL`                       | Set to `fast` to use GPT-5 Nano (testing only) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                               |
+| `CLERK_SECRET_KEY`                  | Clerk secret key                               |
+| `KV_REST_API_URL`                   | Vercel KV URL                                  |
+| `KV_REST_API_TOKEN`                 | Vercel KV token                                |
+| `HONEYHIVE_API_KEY`                 | HoneyHive observability key                    |
+| `HONEYHIVE_PROJECT`                 | HoneyHive project name                         |
 
 ## Policy Extraction
 

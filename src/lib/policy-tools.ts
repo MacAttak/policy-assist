@@ -23,7 +23,7 @@ export const gradeDocuments = tool({
   description:
     'Grade the relevance of retrieved documents to the user query. ' +
     'Use this AFTER file_search to assess if the retrieved content is relevant. ' +
-    'If relevance_score < 0.7, consider using transform_query and retrying retrieval.',
+    'If relevance_score < 0.5, consider using transform_query and retrying retrieval.',
   parameters: z.object({
     query: z.string().describe('The original user query'),
     documents: z
@@ -36,15 +36,16 @@ export const gradeDocuments = tool({
       documentsLength: documents.length,
     });
 
-    // Check for empty or minimal content
+    // Check for empty or minimal content - return explicit instruction to call file_search first
     if (!documents || documents.trim().length < 50) {
       return JSON.stringify({
         relevance_score: 0.0,
-        verdict: 'not_relevant',
+        verdict: 'no_documents',
         reasoning:
-          'No substantial policy content was retrieved. The search returned empty or minimal results.',
+          'No documents provided. You must call file_search FIRST to retrieve documents before grading.',
         suggestion:
-          'Try transforming the query with more specific policy terminology.',
+          'Call file_search with the user query to retrieve policy documents, then call grade_documents with the results.',
+        action_required: 'file_search',
       });
     }
 
@@ -81,15 +82,15 @@ export const gradeDocuments = tool({
     // Clamp score between 0 and 1
     relevanceScore = Math.min(1.0, Math.max(0.0, relevanceScore));
 
-    // Determine verdict
+    // Determine verdict (lowered thresholds for faster responses)
     let verdict: 'relevant' | 'partially_relevant' | 'not_relevant';
     let reasoning: string;
 
-    if (relevanceScore >= 0.7) {
+    if (relevanceScore >= 0.5) {
       verdict = 'relevant';
       reasoning =
-        'Retrieved documents contain substantial policy content relevant to the query.';
-    } else if (relevanceScore >= 0.4) {
+        'Retrieved documents contain policy content relevant to the query.';
+    } else if (relevanceScore >= 0.3) {
       verdict = 'partially_relevant';
       reasoning =
         'Retrieved documents contain some relevant content but may not fully address the query. Consider refining the search.';
@@ -437,12 +438,13 @@ export const formatCitations = tool({
     }
 
     // Format the references section with clickable links
+    // Use numbered list format for cleaner markdown rendering
     const referencesSection = references
       .map((ref) => {
         if (ref.url) {
-          return `[${ref.number}] [${ref.policy}](${ref.url})`;
+          return `${ref.number}. [${ref.policy}](${ref.url})\n   NSW Department of Education Policy Library`;
         }
-        return `[${ref.number}] ${ref.policy}`;
+        return `${ref.number}. ${ref.policy}\n   NSW Department of Education Policy Library`;
       })
       .join('\n\n');
 
@@ -456,7 +458,7 @@ export const formatCitations = tool({
 
 ${referencesSection}
 
-*Click the links above to view the full policy documents on the NSW Department of Education Policy Library.*`;
+*For the most current information, please consult the [NSW Department of Education Policy Library](https://education.nsw.gov.au/policy-library) directly.*`;
 
     policyLogger.debug('Citation formatting complete', {
       referencesCount: references.length,
@@ -479,7 +481,10 @@ ${referencesSection}
 
 /**
  * Export all policy tools
+ * Note: verify_grounding and format_citations are kept for potential future use
+ * but not included in the default set - the simplified workflow lets the LLM
+ * generate responses directly with citations
  */
 export function createPolicyTools() {
-  return [gradeDocuments, transformQuery, verifyGrounding, formatCitations];
+  return [gradeDocuments, transformQuery];
 }
