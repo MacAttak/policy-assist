@@ -38,7 +38,9 @@ function extractPolicyUrls(
       }
 
       // Check content array
-      const content = item.content as Array<Record<string, unknown>> | undefined;
+      const content = item.content as
+        | Array<Record<string, unknown>>
+        | undefined;
       if (content) {
         for (const c of content) {
           if (c.text && typeof c.text === 'string') {
@@ -144,7 +146,10 @@ function extractFormattedCitationsResponse(
           | string
           | Record<string, unknown>
           | undefined;
-        if (typeof rawOutput === 'string' && rawOutput.includes('formatted_response')) {
+        if (
+          typeof rawOutput === 'string' &&
+          rawOutput.includes('formatted_response')
+        ) {
           try {
             const parsed = JSON.parse(rawOutput);
             if (parsed.formatted_response) {
@@ -167,15 +172,12 @@ function extractFormattedCitationsResponse(
           policyLogger.debug(
             'Extracted formatted_response from rawItem object'
           );
-          return (rawOutput as Record<string, unknown>).formatted_response as string;
+          return (rawOutput as Record<string, unknown>)
+            .formatted_response as string;
         }
 
         // Check nested text field
-        if (
-          rawOutput &&
-          typeof rawOutput === 'object' &&
-          'text' in rawOutput
-        ) {
+        if (rawOutput && typeof rawOutput === 'object' && 'text' in rawOutput) {
           const text = (rawOutput as Record<string, unknown>).text as string;
           if (text && text.includes('formatted_response')) {
             try {
@@ -194,7 +196,9 @@ function extractFormattedCitationsResponse(
       }
 
       // Check content array for function_call_result items
-      const content = item.content as Array<Record<string, unknown>> | undefined;
+      const content = item.content as
+        | Array<Record<string, unknown>>
+        | undefined;
       if (content) {
         for (const contentItem of content) {
           if (
@@ -276,7 +280,9 @@ function ensureClickableCitations(
     formattedResponse &&
     formattedResponse.includes('](https://education.nsw.gov.au/policy-library')
   ) {
-    policyLogger.debug('Replacing response with formatted version containing links');
+    policyLogger.debug(
+      'Replacing response with formatted version containing links'
+    );
     return formattedResponse;
   }
 
@@ -287,8 +293,7 @@ function ensureClickableCitations(
 
     // Normalize dashes: replace en-dash (–), non-breaking hyphen (‑), and em-dash (—) with regular hyphen
     // This makes regex matching simpler
-    const normalizedResponse = response
-      .replace(/[\u2013\u2014\u2011]/g, '-'); // en-dash, em-dash, non-breaking hyphen → hyphen
+    const normalizedResponse = response.replace(/[\u2013\u2014\u2011]/g, '-'); // en-dash, em-dash, non-breaking hyphen → hyphen
 
     // Extract all policy codes from normalized text
     // Pattern: PD-XXXX-XXXX or PD-XXXX-XXXX-XX (with optional suffix)
@@ -313,21 +318,26 @@ function ensureClickableCitations(
       // Pattern: "Policy Name – PD-XXXX-XXXX" or "Policy Name - PD-XXXX-XXXX" with optional suffix
       // Handle various dash types and optional parenthetical descriptions
       // Match: text before the code, the code itself, and optional (description) after
-      const codeForRegex = normalizedCode.replace('pd-', '').replace(/-/g, '[-–‑]');
+      const codeForRegex = normalizedCode
+        .replace('pd-', '')
+        .replace(/-/g, '[-–‑]');
       const linePattern = new RegExp(
         `^([^\\n]*?)\\s*[-–‑]\\s*PD[-–‑]${codeForRegex}(\\s*\\([^)]+\\))?\\s*$`,
         'gim'
       );
 
-      enhancedResponse = enhancedResponse.replace(linePattern, (fullMatch, title, suffix) => {
-        // Skip if already a link
-        if (fullMatch.includes('](')) return fullMatch;
+      enhancedResponse = enhancedResponse.replace(
+        linePattern,
+        (fullMatch, title, suffix) => {
+          // Skip if already a link
+          if (fullMatch.includes('](')) return fullMatch;
 
-        const cleanTitle = title.trim();
-        const cleanSuffix = suffix ? ` ${suffix.trim()}` : '';
-        linksAdded++;
-        return `[${cleanTitle}${cleanSuffix}](${url})`;
-      });
+          const cleanTitle = title.trim();
+          const cleanSuffix = suffix ? ` ${suffix.trim()}` : '';
+          linksAdded++;
+          return `[${cleanTitle}${cleanSuffix}](${url})`;
+        }
+      );
     }
 
     // Fallback: Convert any remaining standalone policy codes to links
@@ -336,7 +346,10 @@ function ensureClickableCitations(
       /(?<!\[)(?<!\()PD[-–‑](\d{4})[-–‑](\d{4}(?:[-–‑]\d+)?)(?!\))/gi,
       (match, year, code) => {
         // Skip if already part of a markdown link
-        if (enhancedResponse.includes(`](`) && enhancedResponse.includes(match)) {
+        if (
+          enhancedResponse.includes(`](`) &&
+          enhancedResponse.includes(match)
+        ) {
           const idx = enhancedResponse.indexOf(match);
           // Check if this is inside a link already
           const before = enhancedResponse.substring(Math.max(0, idx - 50), idx);
@@ -344,7 +357,8 @@ function ensureClickableCitations(
             return match; // Inside link text
           }
         }
-        const normalizedCode = `pd-${year}-${code.replace(/[-–‑]/g, '-')}`.toLowerCase();
+        const normalizedCode =
+          `pd-${year}-${code.replace(/[-–‑]/g, '-')}`.toLowerCase();
         // Prefer URL from file_search if available
         const url =
           policyUrls.get(normalizedCode) ||
@@ -355,7 +369,9 @@ function ensureClickableCitations(
     );
 
     if (linksAdded > 0) {
-      policyLogger.debug('Added clickable citation links', { count: linksAdded });
+      policyLogger.debug('Added clickable citation links', {
+        count: linksAdded,
+      });
       return enhancedResponse;
     }
   }
@@ -543,8 +559,12 @@ export async function* runPolicyAgentStream(
               ];
 
               // Try to extract formatted_response with clickable links from tool outputs
-              const resultData = { newItems: eventData.newItems } as Record<string, unknown>;
-              const formattedResponse = extractFormattedCitationsResponse(resultData);
+              const resultData = { newItems: eventData.newItems } as Record<
+                string,
+                unknown
+              >;
+              const formattedResponse =
+                extractFormattedCitationsResponse(resultData);
               const policyUrls = extractPolicyUrls(resultData);
 
               // Ensure the response has clickable citation links
@@ -556,7 +576,9 @@ export async function* runPolicyAgentStream(
             }
 
             // Flush SDK traces in background (non-blocking for faster response)
-            honeyhiveLogger.debug('Flushing traces (streaming complete, background)');
+            honeyhiveLogger.debug(
+              'Flushing traces (streaming complete, background)'
+            );
             getGlobalTraceProvider()
               .forceFlush()
               .then(() => honeyhiveLogger.debug('Flush completed'))
@@ -600,15 +622,25 @@ export async function* runPolicyAgentStream(
           response = resultObj.finalOutput as string;
         }
         // Try output_text (may be present in some response formats)
-        else if (typeof (resultObj as Record<string, unknown>).output_text === 'string') {
-          response = (resultObj as Record<string, unknown>).output_text as string;
+        else if (
+          typeof (resultObj as Record<string, unknown>).output_text === 'string'
+        ) {
+          response = (resultObj as Record<string, unknown>)
+            .output_text as string;
         }
         // Try extracting from output array (OpenAI response format)
         else if (Array.isArray(resultObj.output)) {
-          for (const item of resultObj.output as Array<Record<string, unknown>>) {
+          for (const item of resultObj.output as Array<
+            Record<string, unknown>
+          >) {
             if (item.type === 'message' && Array.isArray(item.content)) {
-              for (const content of item.content as Array<Record<string, unknown>>) {
-                if (content.type === 'output_text' && typeof content.text === 'string') {
+              for (const content of item.content as Array<
+                Record<string, unknown>
+              >) {
+                if (
+                  content.type === 'output_text' &&
+                  typeof content.text === 'string'
+                ) {
                   response = content.text as string;
                   break;
                 }
@@ -624,7 +656,11 @@ export async function* runPolicyAgentStream(
         });
 
         // Ensure clickable citation links (use extracted URLs from file_search)
-        response = ensureClickableCitations(response, formattedResponse, policyUrls);
+        response = ensureClickableCitations(
+          response,
+          formattedResponse,
+          policyUrls
+        );
         policyLogger.debug('Citations processed', {
           hasLinks: response.includes('](https://education.nsw.gov.au'),
           urlsFromFileSearch: policyUrls.size,
@@ -694,7 +730,9 @@ export async function* runPolicyAgentStream(
     }
 
     // Flush SDK traces in background (non-blocking for faster response)
-    honeyhiveLogger.debug('Flushing traces (non-streaming complete, background)');
+    honeyhiveLogger.debug(
+      'Flushing traces (non-streaming complete, background)'
+    );
     getGlobalTraceProvider()
       .forceFlush()
       .then(() => honeyhiveLogger.debug('Flush completed'))

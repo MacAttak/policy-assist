@@ -98,7 +98,9 @@ export function selectModel(options: CreatePolicyAgentOptions = {}): {
 } {
   // Check for environment variable override (mainly for testing)
   if (process.env.FORCE_MODEL === 'fast') {
-    policyLogger.warn('Using fast model (forced) - may have reliability issues');
+    policyLogger.warn(
+      'Using fast model (forced) - may have reliability issues'
+    );
     return { model: FAST_MODEL, reasoning: 'low', isSmartModel: false };
   }
 
@@ -111,7 +113,9 @@ export function selectModel(options: CreatePolicyAgentOptions = {}): {
 }
 
 // Agent Factory
-export function createPolicyAgent(options: CreatePolicyAgentOptions = {}): Agent {
+export function createPolicyAgent(
+  options: CreatePolicyAgentOptions = {}
+): Agent {
   const fileSearch = fileSearchTool([VECTOR_STORE_ID]);
   const policyTools = createPolicyTools();
 
