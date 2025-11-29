@@ -10,66 +10,106 @@ An AI-powered policy assistant demonstrating **Agentic RAG patterns** for queryi
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                         AGENTIC RAG WORKFLOW                                │
+│                        MULTI-AGENT ORCHESTRATOR                             │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
 │   User Query                                                                │
 │       │                                                                     │
 │       ▼                                                                     │
-│   ┌───────────────┐                                                         │
-│   │  File Search  │ ──── OpenAI Vector Store (208 NSW DoE Policies)         │
-│   └───────────────┘                                                         │
-│           │                                                                 │
-│           ▼                                                                 │
-│   ┌───────────────┐        ┌───────────────────┐                           │
-│   │ Grade Docs    │───No──▶│ Transform Query   │──┐                        │
-│   │ (Relevance)   │        │ (Policy Terms)    │  │                        │
-│   └───────────────┘        └───────────────────┘  │                        │
-│           │                                       │                        │
-│          Yes                                      │                        │
-│           │◀──────────────────────────────────────┘                        │
-│           ▼                        Retry with improved query               │
-│   ┌───────────────┐                                                         │
-│   │ Generate      │ ──── GPT-5.1 with inline citations [1], [2], etc.      │
-│   │ Response      │                                                         │
-│   └───────────────┘                                                         │
-│           │                                                                 │
-│           ▼                                                                 │
-│   ┌───────────────┐                                                         │
-│   │ Post-Process  │ ──── Extract Policy URLs, add clickable links          │
-│   │ Citations     │                                                         │
-│   └───────────────┘                                                         │
-│           │                                                                 │
-│           ▼                                                                 │
-│   Response with Clickable Policy References                                 │
+│   ┌───────────────────────────────────────────────────────────────────┐    │
+│   │  ORCHESTRATOR AGENT (GPT-5.1, low reasoning)                      │    │
+│   │  • Routes to specialized agents via tools                         │    │
+│   │  • Maintains conversation context                                 │    │
+│   │  • Coordinates multi-step workflow                                │    │
+│   └───────────────────────────────┬───────────────────────────────────┘    │
+│                                   │                                         │
+│       ┌───────────────────────────┼───────────────────────────┐            │
+│       │                           │                           │            │
+│       ▼                           ▼                           ▼            │
+│   ┌─────────────┐         ┌─────────────┐         ┌─────────────────┐     │
+│   │  RETRIEVER  │         │   GRADER    │         │   TRANSFORMER   │     │
+│   │  AGENT      │         │   AGENT     │         │   AGENT         │     │
+│   │             │         │             │         │                 │     │
+│   │ Mini + low  │         │ Mini + low  │         │ Mini + low      │     │
+│   │ file_search │         │ LLM-judge   │         │ Query rewrite   │     │
+│   └─────────────┘         └─────────────┘         └─────────────────┘     │
+│                                   │                                         │
+│                                   ▼                                         │
+│                           ┌─────────────┐                                  │
+│                           │  GENERATOR  │                                  │
+│                           │  AGENT      │                                  │
+│                           │             │                                  │
+│                           │ 5.1 + medium│                                  │
+│                           │ Response +  │                                  │
+│                           │ citations   │                                  │
+│                           └──────┬──────┘                                  │
+│                                  │                                         │
+│                                  ▼                                         │
+│                           ┌─────────────┐                                  │
+│                           │  VERIFIER   │                                  │
+│                           │  AGENT      │                                  │
+│                           │             │                                  │
+│                           │ 5.1 + high  │                                  │
+│                           │ Grounding   │                                  │
+│                           │ check       │                                  │
+│                           └──────┬──────┘                                  │
+│                                  │                                         │
+│                                  ▼                                         │
+│                           ┌─────────────┐                                  │
+│                           │  FORMATTER  │                                  │
+│                           │  AGENT      │                                  │
+│                           │             │                                  │
+│                           │ Mini + low  │                                  │
+│                           │ Citation    │                                  │
+│                           │ links       │                                  │
+│                           └─────────────┘                                  │
+│                                  │                                         │
+│                                  ▼                                         │
+│                        Final Response with                                 │
+│                        Verified, Clickable Citations                       │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Agentic RAG Patterns
 
-This project implements key agentic patterns for reliable policy retrieval:
+This project implements a **multi-agent orchestration pattern** with 7 specialized agents:
 
-### 1. Corrective RAG Loop
+### 1. Corrective RAG (Self-Correction)
 
-When initial retrieval yields low-relevance results, the agent:
+When initial retrieval yields low-relevance results:
 
-- **Grades** retrieved documents using heuristic relevance scoring
-- **Transforms** the query with policy-specific terminology
-- **Retries** retrieval with the improved query (max 2 retries)
+- **Grader Agent** (LLM-as-judge) evaluates document relevance semantically
+- **Transformer Agent** rewrites queries with policy-specific terminology
+- Automatic retry with transformed query (max 2 retries)
 
-```typescript
-// Example: "phone policy" → "NSW Department of Education mobile device policy procedure telecommunications"
-```
+### 2. Grounding Verification (Anti-Hallucination)
 
-### 2. Citation Link Processing
+Before delivering responses:
 
-Responses include clickable citations linking to official policy documents:
+- **Verifier Agent** (GPT-5.1 + high reasoning) checks every claim against sources
+- Flags unsupported statements with confidence scores
+- Adds warning banner if verification fails
 
-- Inline markers `[1]`, `[2]` reference specific policies
-- **Policy URLs extracted from vector store metadata** (embedded during indexing)
-- Post-processing converts policy codes (e.g., `PD-2023-0480`) to clickable links
-- Handles Unicode dash variants (en-dash, non-breaking hyphen) from LLM output
+### 3. Reliable Citations
+
+Citations are processed within the agent workflow (not post-processing):
+
+- **Generator Agent** creates responses with inline markers [1], [2]
+- **Formatter Agent** adds clickable markdown links to policy URLs
+- Policy URLs extracted from vector store metadata
+
+### Model Selection Strategy
+
+| Agent        | Model   | Reasoning | Purpose                  |
+| ------------ | ------- | --------- | ------------------------ |
+| Orchestrator | GPT-5.1 | low       | Workflow coordination    |
+| Retriever    | Mini    | low       | file_search execution    |
+| Grader       | Mini    | low       | Relevance evaluation     |
+| Transformer  | Mini    | low       | Query rewriting          |
+| Generator    | GPT-5.1 | medium    | Response generation      |
+| Verifier     | GPT-5.1 | high      | Grounding verification   |
+| Formatter    | Mini    | low       | Citation link formatting |
 
 ## Features
 
@@ -169,8 +209,16 @@ src/
 │   ├── message-list.tsx            # Message rendering
 │   └── ui/                         # shadcn/ui components
 ├── lib/
-│   ├── agent-config.ts             # Agent instructions
-│   ├── policy-tools.ts             # Agentic RAG tools
+│   ├── agents/                     # Multi-agent workflow
+│   │   ├── orchestrator.ts         # Main coordinator agent
+│   │   ├── retriever.ts            # file_search agent
+│   │   ├── grader.ts               # LLM-as-judge relevance
+│   │   ├── transformer.ts          # Query transformation
+│   │   ├── generator.ts            # Response generation
+│   │   ├── verifier.ts             # Grounding verification
+│   │   ├── formatter.ts            # Citation formatting
+│   │   └── schemas.ts              # Zod schemas
+│   ├── agent-stream.ts             # Streaming orchestration
 │   ├── rate-limit.ts               # Per-user rate limiting
 │   └── honeyhive-client.ts         # Observability
 scripts/
