@@ -70,3 +70,6 @@ next-env.d.ts
 # evaluation outputs
 /eval-outputs/
 eval_output*.txt
+
+# policy extraction staging
+scripts/.policy-staging/

@@ -138,11 +138,11 @@ export const transformQuery = tool({
     original_query: z.string().describe('The original user query'),
     failed_context: z
       .string()
-      .optional()
+      .default('')
       .describe('Summary of what was retrieved that was not relevant'),
     grading_feedback: z
       .string()
-      .optional()
+      .default('')
       .describe('Feedback from grade_documents on why relevance was low'),
   }),
   async execute({ original_query, failed_context, grading_feedback }) {
@@ -354,17 +354,51 @@ export const formatCitations = tool({
       documentsLength: source_documents.length,
     });
 
-    // Extract policy document names from the source content
-    const policyPatterns = [
-      /([A-Z][a-zA-Z\s]+(?:Policy|Procedure|Guidelines|Framework|Standard))/g,
-      /PD\d{4}_\d+[a-z]?/g, // Policy document numbers
-    ];
+    // Extract Policy URLs from source documents (format: **Policy URL:** https://...)
+    const urlPattern = /\*\*Policy URL:\*\*\s*(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\s\n]+)/g;
+    const foundUrls = new Map<string, { title: string; url: string }>();
 
-    const foundPolicies = new Set<string>();
-    for (const pattern of policyPatterns) {
-      const matches = source_documents.match(pattern);
-      if (matches) {
-        matches.forEach((m) => foundPolicies.add(m.trim()));
+    let urlMatch;
+    while ((urlMatch = urlPattern.exec(source_documents)) !== null) {
+      const url = urlMatch[1].trim();
+      // Extract policy code from URL (e.g., pd-2006-0316)
+      const codeMatch = url.match(/pd-\d{4}-\d{4}(-\d+)?/i);
+      const code = codeMatch ? codeMatch[0].toUpperCase() : url;
+
+      if (!foundUrls.has(url)) {
+        // Try to find the title near the URL (usually on line before or in # heading)
+        const titlePattern = new RegExp(`#\\s*([^\\n]+)(?:[\\s\\S]*?\\*\\*Policy URL:\\*\\*\\s*${url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i');
+        const titleMatch = source_documents.match(titlePattern);
+        const title = titleMatch ? titleMatch[1].trim() : code;
+        foundUrls.set(url, { title, url });
+      }
+    }
+
+    // Fallback: Extract policy document names if no URLs found
+    if (foundUrls.size === 0) {
+      const policyPatterns = [
+        /([A-Z][a-zA-Z\s]+(?:Policy|Procedure|Guidelines|Framework|Standard))/g,
+        /PD-?\d{4}-?\d{4}[a-z]?/gi, // Policy document numbers
+      ];
+
+      for (const pattern of policyPatterns) {
+        const matches = source_documents.match(pattern);
+        if (matches) {
+          matches.slice(0, 5).forEach((m) => {
+            const clean = m.trim();
+            if (!foundUrls.has(clean)) {
+              // Try to construct URL from policy code
+              const codeMatch = clean.match(/pd-?\d{4}-?\d{4}/i);
+              if (codeMatch) {
+                const normalizedCode = codeMatch[0].toLowerCase().replace(/pd(\d{4})(\d{4})/i, 'pd-$1-$2');
+                const url = `https://education.nsw.gov.au/policy-library/policies/${normalizedCode}`;
+                foundUrls.set(url, { title: clean, url });
+              } else {
+                foundUrls.set(clean, { title: clean, url: '' });
+              }
+            }
+          });
+        }
       }
     }
 
@@ -372,16 +406,16 @@ export const formatCitations = tool({
     const references: Array<{
       number: number;
       policy: string;
-      note: string;
+      url: string;
     }> = [];
 
     let refNumber = 1;
-    for (const policy of foundPolicies) {
+    for (const [, { title, url }] of foundUrls) {
       if (refNumber > 5) break; // Limit to 5 references
       references.push({
         number: refNumber,
-        policy,
-        note: 'NSW Department of Education Policy Library',
+        policy: title,
+        url,
       });
       refNumber++;
     }
@@ -391,16 +425,18 @@ export const formatCitations = tool({
       references.push({
         number: 1,
         policy: 'NSW Department of Education Policy',
-        note: 'Source document from policy library',
+        url: 'https://education.nsw.gov.au/policy-library',
       });
     }
 
-    // Format the references section
+    // Format the references section with clickable links
     const referencesSection = references
-      .map(
-        (ref) =>
-          `[${ref.number}] ${ref.policy}\n    ${ref.note}`
-      )
+      .map((ref) => {
+        if (ref.url) {
+          return `[${ref.number}] [${ref.policy}](${ref.url})`;
+        }
+        return `[${ref.number}] ${ref.policy}`;
+      })
       .join('\n\n');
 
     // The agent should add inline citations during generation
@@ -413,7 +449,7 @@ export const formatCitations = tool({
 
 ${referencesSection}
 
-*For the most current information, please consult the NSW Department of Education Policy Library directly.*`;
+*Click the links above to view the full policy documents on the NSW Department of Education Policy Library.*`;
 
     policyLogger.debug('Citation formatting complete', {
       referencesCount: references.length,
@@ -425,7 +461,7 @@ ${referencesSection}
       references: references.map((r) => ({
         number: r.number,
         policy: r.policy,
-        note: r.note,
+        url: r.url,
       })),
       citation_markers: references.map((r) => `[${r.number}]`),
       instruction:
