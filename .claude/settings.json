@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": ["WebFetch", "mcp__encore", "mcp__context7", "mcp__deepwiki"],
+    "deny": [],
+    "ask": []
+  }
+}

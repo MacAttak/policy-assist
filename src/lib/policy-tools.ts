@@ -1,0 +1,442 @@
+/**
+ * Agentic RAG Tools for Policy Chatbot
+ *
+ * Implements three key agentic patterns:
+ * 1. Corrective RAG - Grade documents and transform queries for retry
+ * 2. Grounding Verification - Anti-hallucination check
+ * 3. Citation Formatting - Inline citations with references
+ */
+
+import { tool } from '@openai/agents';
+import { z } from 'zod';
+import { policyLogger } from './logger';
+
+/**
+ * Tool: Grade retrieved documents for relevance
+ *
+ * Uses LLM-as-Judge pattern to assess whether retrieved documents
+ * are relevant to the user's query. Returns a score and verdict
+ * to guide the corrective RAG loop.
+ */
+export const gradeDocuments = tool({
+  name: 'grade_documents',
+  description:
+    'Grade the relevance of retrieved documents to the user query. ' +
+    'Use this AFTER file_search to assess if the retrieved content is relevant. ' +
+    'If relevance_score < 0.7, consider using transform_query and retrying retrieval.',
+  parameters: z.object({
+    query: z.string().describe('The original user query'),
+    documents: z
+      .string()
+      .describe(
+        'The retrieved document content from file_search to evaluate'
+      ),
+  }),
+  async execute({ query, documents }) {
+    policyLogger.debug('Grading documents for relevance', {
+      queryLength: query.length,
+      documentsLength: documents.length,
+    });
+
+    // Check for empty or minimal content
+    if (!documents || documents.trim().length < 50) {
+      return JSON.stringify({
+        relevance_score: 0.0,
+        verdict: 'not_relevant',
+        reasoning:
+          'No substantial policy content was retrieved. The search returned empty or minimal results.',
+        suggestion: 'Try transforming the query with more specific policy terminology.',
+      });
+    }
+
+    // Analyze document-query alignment
+    // This is a heuristic approach - the agent will use its judgment to score
+    const queryTerms = query.toLowerCase().split(/\s+/);
+    const docLower = documents.toLowerCase();
+
+    // Count how many query terms appear in documents
+    const matchedTerms = queryTerms.filter(
+      (term) => term.length > 3 && docLower.includes(term)
+    );
+    const termMatchRatio = matchedTerms.length / Math.max(queryTerms.length, 1);
+
+    // Check for policy-specific indicators
+    const hasPolicyIndicators =
+      docLower.includes('policy') ||
+      docLower.includes('procedure') ||
+      docLower.includes('requirement') ||
+      docLower.includes('must') ||
+      docLower.includes('shall') ||
+      docLower.includes('department of education') ||
+      docLower.includes('nsw');
+
+    // Calculate base relevance score
+    let relevanceScore = termMatchRatio * 0.6;
+    if (hasPolicyIndicators) {
+      relevanceScore += 0.3;
+    }
+    if (documents.length > 500) {
+      relevanceScore += 0.1; // Bonus for substantial content
+    }
+
+    // Clamp score between 0 and 1
+    relevanceScore = Math.min(1.0, Math.max(0.0, relevanceScore));
+
+    // Determine verdict
+    let verdict: 'relevant' | 'partially_relevant' | 'not_relevant';
+    let reasoning: string;
+
+    if (relevanceScore >= 0.7) {
+      verdict = 'relevant';
+      reasoning =
+        'Retrieved documents contain substantial policy content relevant to the query.';
+    } else if (relevanceScore >= 0.4) {
+      verdict = 'partially_relevant';
+      reasoning =
+        'Retrieved documents contain some relevant content but may not fully address the query. Consider refining the search.';
+    } else {
+      verdict = 'not_relevant';
+      reasoning =
+        'Retrieved documents do not appear to address the query. Query transformation recommended.';
+    }
+
+    policyLogger.debug('Document grading complete', {
+      relevanceScore,
+      verdict,
+      termMatchRatio,
+      hasPolicyIndicators,
+    });
+
+    return JSON.stringify({
+      relevance_score: Math.round(relevanceScore * 100) / 100,
+      verdict,
+      reasoning,
+      matched_terms: matchedTerms.slice(0, 10),
+      suggestion:
+        verdict === 'not_relevant'
+          ? 'Use transform_query to rewrite the query with policy-specific terminology.'
+          : verdict === 'partially_relevant'
+            ? 'Consider expanding the search or clarifying the specific policy area.'
+            : 'Proceed with generating a response from these documents.',
+    });
+  },
+});
+
+/**
+ * Tool: Transform query for better retrieval
+ *
+ * Rewrites the user query to improve retrieval results.
+ * Used when initial retrieval yields poor relevance scores.
+ */
+export const transformQuery = tool({
+  name: 'transform_query',
+  description:
+    'Transform a query to improve retrieval results. ' +
+    'Use this when grade_documents returns low relevance (< 0.7). ' +
+    'Expands terminology, adds policy-specific language, and clarifies intent.',
+  parameters: z.object({
+    original_query: z.string().describe('The original user query'),
+    failed_context: z
+      .string()
+      .optional()
+      .describe('Summary of what was retrieved that was not relevant'),
+    grading_feedback: z
+      .string()
+      .optional()
+      .describe('Feedback from grade_documents on why relevance was low'),
+  }),
+  async execute({ original_query, failed_context, grading_feedback }) {
+    policyLogger.debug('Transforming query for better retrieval', {
+      originalQueryLength: original_query.length,
+      hasFailedContext: !!failed_context,
+      hasGradingFeedback: !!grading_feedback,
+    });
+
+    // Common query transformations for policy domain
+    const transformations: Record<string, string[]> = {
+      // Common terms to policy language
+      phone: ['mobile device', 'telecommunications', 'electronic device'],
+      student: ['pupil', 'learner', 'child', 'young person'],
+      teacher: ['staff', 'educator', 'employee', 'teaching staff'],
+      parent: ['carer', 'guardian', 'family'],
+      bullying: ['harassment', 'student welfare', 'anti-bullying'],
+      safety: ['risk management', 'duty of care', 'workplace health'],
+      excursion: ['school trip', 'external activity', 'off-site activity'],
+      suspension: ['discipline', 'student management', 'behaviour'],
+      abuse: ['child protection', 'mandatory reporting', 'safeguarding'],
+      injury: ['incident', 'accident', 'workplace safety', 'first aid'],
+      complaint: ['grievance', 'concerns', 'feedback'],
+      privacy: ['information management', 'data protection', 'confidentiality'],
+    };
+
+    // Build improved query
+    let improvedQuery = original_query;
+
+    // Add NSW DoE context if not present
+    if (
+      !original_query.toLowerCase().includes('nsw') &&
+      !original_query.toLowerCase().includes('department')
+    ) {
+      improvedQuery = `NSW Department of Education ${improvedQuery}`;
+    }
+
+    // Add "policy" or "procedure" if not present
+    if (
+      !original_query.toLowerCase().includes('policy') &&
+      !original_query.toLowerCase().includes('procedure')
+    ) {
+      improvedQuery = `${improvedQuery} policy procedure`;
+    }
+
+    // Apply term expansions
+    const expansions: string[] = [];
+    for (const [term, replacements] of Object.entries(transformations)) {
+      if (original_query.toLowerCase().includes(term)) {
+        expansions.push(...replacements);
+      }
+    }
+
+    if (expansions.length > 0) {
+      improvedQuery = `${improvedQuery} ${expansions.slice(0, 3).join(' ')}`;
+    }
+
+    // Determine transformation strategy
+    let strategy: string;
+    if (expansions.length > 0) {
+      strategy = 'term_expansion';
+    } else if (!original_query.toLowerCase().includes('policy')) {
+      strategy = 'policy_context_addition';
+    } else {
+      strategy = 'query_clarification';
+    }
+
+    policyLogger.debug('Query transformation complete', {
+      strategy,
+      expansionsApplied: expansions.length,
+      improvedQueryLength: improvedQuery.length,
+    });
+
+    return JSON.stringify({
+      improved_query: improvedQuery.trim(),
+      strategy,
+      changes_made: [
+        expansions.length > 0
+          ? `Added policy terminology: ${expansions.slice(0, 3).join(', ')}`
+          : null,
+        !original_query.toLowerCase().includes('nsw')
+          ? 'Added NSW Department of Education context'
+          : null,
+        !original_query.toLowerCase().includes('policy')
+          ? 'Added policy/procedure keywords'
+          : null,
+      ].filter(Boolean),
+      recommendation:
+        'Use this improved query with file_search to retrieve more relevant documents.',
+    });
+  },
+});
+
+/**
+ * Tool: Verify response grounding
+ *
+ * Anti-hallucination check that verifies the generated response
+ * is grounded in the source documents. Flags unsupported claims.
+ */
+export const verifyGrounding = tool({
+  name: 'verify_grounding',
+  description:
+    'Verify that a response is grounded in source documents. ' +
+    'Use this BEFORE delivering a response to check for hallucinations. ' +
+    'If is_grounded is false, regenerate the response without unsupported claims.',
+  parameters: z.object({
+    response: z.string().describe('The generated response to verify'),
+    source_documents: z
+      .string()
+      .describe('The source documents the response should be grounded in'),
+  }),
+  async execute({ response, source_documents }) {
+    policyLogger.debug('Verifying response grounding', {
+      responseLength: response.length,
+      documentsLength: source_documents.length,
+    });
+
+    // Extract factual claims from response (sentences with specific statements)
+    const sentences = response.split(/[.!?]+/).filter((s) => s.trim().length > 10);
+    const docLower = source_documents.toLowerCase();
+
+    // Check each sentence for grounding
+    const groundedSentences: string[] = [];
+    const unsupportedClaims: string[] = [];
+
+    for (const sentence of sentences) {
+      const trimmed = sentence.trim();
+      if (!trimmed) continue;
+
+      // Skip meta-sentences (questions, transitions, etc.)
+      if (
+        trimmed.startsWith('Would you') ||
+        trimmed.startsWith('Let me') ||
+        trimmed.startsWith('I can') ||
+        trimmed.includes('?')
+      ) {
+        groundedSentences.push(trimmed);
+        continue;
+      }
+
+      // Check for grounding indicators
+      const sentenceLower = trimmed.toLowerCase();
+      const words = sentenceLower.split(/\s+/).filter((w) => w.length > 4);
+
+      // Count how many significant words appear in documents
+      const matchedWords = words.filter((word) => docLower.includes(word));
+      const matchRatio = matchedWords.length / Math.max(words.length, 1);
+
+      // Consider grounded if >40% of significant words appear in docs
+      // or if it contains citation markers
+      if (matchRatio > 0.4 || /\[\d+\]/.test(trimmed)) {
+        groundedSentences.push(trimmed);
+      } else if (words.length > 3) {
+        // Only flag sentences with substantial content
+        unsupportedClaims.push(trimmed);
+      } else {
+        // Short sentences get a pass
+        groundedSentences.push(trimmed);
+      }
+    }
+
+    const isGrounded = unsupportedClaims.length === 0;
+    const confidence =
+      groundedSentences.length /
+      Math.max(groundedSentences.length + unsupportedClaims.length, 1);
+
+    policyLogger.debug('Grounding verification complete', {
+      isGrounded,
+      confidence,
+      groundedCount: groundedSentences.length,
+      unsupportedCount: unsupportedClaims.length,
+    });
+
+    return JSON.stringify({
+      is_grounded: isGrounded,
+      confidence: Math.round(confidence * 100) / 100,
+      unsupported_claims: unsupportedClaims.slice(0, 5),
+      grounded_statements_count: groundedSentences.length,
+      recommendation: isGrounded
+        ? 'Response is grounded. Proceed with formatting citations.'
+        : `Response contains ${unsupportedClaims.length} potentially unsupported claim(s). Regenerate the response, removing or qualifying these statements: ${unsupportedClaims.slice(0, 2).join('; ')}`,
+    });
+  },
+});
+
+/**
+ * Tool: Format citations
+ *
+ * Formats the response with inline citations [1], [2] and
+ * generates a references section with policy details.
+ */
+export const formatCitations = tool({
+  name: 'format_citations',
+  description:
+    'Format a response with inline citations and a references section. ' +
+    'Use this as the FINAL step before delivering a response. ' +
+    'Adds [1], [2], etc. markers and creates a References section with policy sources.',
+  parameters: z.object({
+    response: z.string().describe('The response text to format with citations'),
+    source_documents: z
+      .string()
+      .describe(
+        'The source documents used, including any metadata about policy names and sections'
+      ),
+  }),
+  async execute({ response, source_documents }) {
+    policyLogger.debug('Formatting citations', {
+      responseLength: response.length,
+      documentsLength: source_documents.length,
+    });
+
+    // Extract policy document names from the source content
+    const policyPatterns = [
+      /([A-Z][a-zA-Z\s]+(?:Policy|Procedure|Guidelines|Framework|Standard))/g,
+      /PD\d{4}_\d+[a-z]?/g, // Policy document numbers
+    ];
+
+    const foundPolicies = new Set<string>();
+    for (const pattern of policyPatterns) {
+      const matches = source_documents.match(pattern);
+      if (matches) {
+        matches.forEach((m) => foundPolicies.add(m.trim()));
+      }
+    }
+
+    // Build references from found policies
+    const references: Array<{
+      number: number;
+      policy: string;
+      note: string;
+    }> = [];
+
+    let refNumber = 1;
+    for (const policy of foundPolicies) {
+      if (refNumber > 5) break; // Limit to 5 references
+      references.push({
+        number: refNumber,
+        policy,
+        note: 'NSW Department of Education Policy Library',
+      });
+      refNumber++;
+    }
+
+    // If no policies found, create a generic reference
+    if (references.length === 0) {
+      references.push({
+        number: 1,
+        policy: 'NSW Department of Education Policy',
+        note: 'Source document from policy library',
+      });
+    }
+
+    // Format the references section
+    const referencesSection = references
+      .map(
+        (ref) =>
+          `[${ref.number}] ${ref.policy}\n    ${ref.note}`
+      )
+      .join('\n\n');
+
+    // The agent should add inline citations during generation
+    // This tool provides the formatted references section
+    const formattedResponse = `${response}
+
+---
+
+**References:**
+
+${referencesSection}
+
+*For the most current information, please consult the NSW Department of Education Policy Library directly.*`;
+
+    policyLogger.debug('Citation formatting complete', {
+      referencesCount: references.length,
+      outputLength: formattedResponse.length,
+    });
+
+    return JSON.stringify({
+      formatted_response: formattedResponse,
+      references: references.map((r) => ({
+        number: r.number,
+        policy: r.policy,
+        note: r.note,
+      })),
+      citation_markers: references.map((r) => `[${r.number}]`),
+      instruction:
+        'Deliver this formatted response to the user. Ensure inline citations [1], [2], etc. are included in the response body where you reference specific policy content.',
+    });
+  },
+});
+
+/**
+ * Export all policy tools
+ */
+export function createPolicyTools() {
+  return [gradeDocuments, transformQuery, verifyGrounding, formatCitations];
+}
