@@ -383,14 +383,17 @@ export class HoneyHiveTracingExporter implements TracingExporter {
       eventCount: events.length,
     });
 
-    // Debug: log sample event payload in development/preview for diagnostics
-    // Enable in preview to diagnose 500 errors from HoneyHive API
-    if (
-      (process.env.NODE_ENV !== 'production' ||
-        process.env.VERCEL_ENV === 'preview') &&
-      events.length > 0
-    ) {
-      honeyhiveLogger.debug('Sample event payload', events[0]);
+    // Debug: log essential event info (not full payload with response text)
+    if (events.length > 0) {
+      const sample = events[0];
+      honeyhiveLogger.debug('Sample event summary', {
+        event_name: sample.event_name,
+        event_type: sample.event_type,
+        duration: sample.duration,
+        hasError: !!sample.error,
+        inputKeys: Object.keys(sample.inputs || {}),
+        outputKeys: Object.keys(sample.outputs || {}),
+      });
     }
 
     const response = await fetch('https://api.honeyhive.ai/events/batch', {
@@ -457,7 +460,23 @@ export function initHoneyHiveExporter(): HoneyHiveTracingExporter | null {
 
 /**
  * Get the singleton exporter instance
+ * If not initialized and env vars are present, initialize it now
  */
 export function getHoneyHiveExporter(): HoneyHiveTracingExporter | null {
+  // If not initialized but env vars are present, initialize now
+  // This handles cases where hot reload might have reset the module
+  if (!initialized && process.env.HONEYHIVE_API_KEY) {
+    honeyhiveLogger.debug(
+      'Exporter not yet initialized - initializing on demand'
+    );
+    return initHoneyHiveExporter();
+  }
   return exporter;
+}
+
+/**
+ * Check if exporter is initialized (for debugging)
+ */
+export function isHoneyHiveExporterInitialized(): boolean {
+  return initialized;
 }
