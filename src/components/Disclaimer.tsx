@@ -8,8 +8,8 @@ export function Disclaimer() {
         <div className="flex flex-col sm:gap-1">
           <p>
             This is a prototype demonstration. Responses are AI-generated and
-            should be verified against official policy documents. For
-            compliance decisions, consult the NSW DoE Policy Library directly.
+            should be verified against official policy documents. For compliance
+            decisions, consult the NSW DoE Policy Library directly.
           </p>
           <p className="hidden sm:block text-[9px] sm:text-[10px] opacity-80">
             Built with Next.js and OpenAI Agent SDK

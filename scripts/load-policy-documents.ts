@@ -46,14 +46,20 @@ const CONFIG = {
 
   // Paths
   STAGING_DIR: path.join(process.cwd(), 'scripts', '.policy-staging'),
-  PROGRESS_FILE: path.join(process.cwd(), 'scripts', '.policy-staging', 'progress.json'),
+  PROGRESS_FILE: path.join(
+    process.cwd(),
+    'scripts',
+    '.policy-staging',
+    'progress.json'
+  ),
 
   // Limits
   TEST_MODE_LIMIT: 5,
   MIN_CONTENT_LENGTH: 100,
 
   // User Agent
-  USER_AGENT: 'PolicyAssist-Bot/1.0 (NSW DoE Policy Extraction; daniel.mccarthy@live.com.au)',
+  USER_AGENT:
+    'PolicyAssist-Bot/1.0 (NSW DoE Policy Extraction; daniel.mccarthy@live.com.au)',
 };
 
 // ============================================================
@@ -87,7 +93,10 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function log(message: string, type: 'info' | 'success' | 'warn' | 'error' = 'info'): void {
+function log(
+  message: string,
+  type: 'info' | 'success' | 'warn' | 'error' = 'info'
+): void {
   const prefix = {
     info: '\x1b[36m[INFO]\x1b[0m',
     success: '\x1b[32m[SUCCESS]\x1b[0m',
@@ -156,7 +165,9 @@ class ProgressTracker {
     return (
       this.state.processedUrls.includes(url) ||
       this.state.skippedUrls.includes(url) ||
-      this.state.failedUrls.some((f) => f.url === url && f.attempts >= CONFIG.MAX_RETRIES)
+      this.state.failedUrls.some(
+        (f) => f.url === url && f.attempts >= CONFIG.MAX_RETRIES
+      )
     );
   }
 
@@ -247,7 +258,10 @@ async function fetchSitemap(): Promise<string[]> {
   while ((match = locRegex.exec(xml)) !== null) {
     const url = match[1].trim();
     // Only include policy document URLs, exclude staff-only
-    if (url.includes('/policy-library/policies/pd-') && !url.includes('staff-only')) {
+    if (
+      url.includes('/policy-library/policies/pd-') &&
+      !url.includes('staff-only')
+    ) {
       urls.push(url);
     }
   }
@@ -274,14 +288,20 @@ async function fetchWithRetry(url: string): Promise<Response | null> {
       // Check for OAuth redirect (staff-only)
       if (response.status === 302 || response.status === 301) {
         const location = response.headers.get('location') || '';
-        if (location.includes('oauth') || location.includes('login') || location.includes('fs.det.nsw.edu.au')) {
+        if (
+          location.includes('oauth') ||
+          location.includes('login') ||
+          location.includes('fs.det.nsw.edu.au')
+        ) {
           return null; // Staff-only page
         }
       }
 
       // Rate limiting response
       if (response.status === 429) {
-        const retryAfter = parseInt(response.headers.get('Retry-After') || '60');
+        const retryAfter = parseInt(
+          response.headers.get('Retry-After') || '60'
+        );
         log(`Rate limited. Waiting ${retryAfter}s...`, 'warn');
         await sleep(retryAfter * 1000);
         continue;
@@ -297,7 +317,10 @@ async function fetchWithRetry(url: string): Promise<Response | null> {
       return response;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      log(`Attempt ${attempt}/${CONFIG.MAX_RETRIES} failed: ${message}`, 'warn');
+      log(
+        `Attempt ${attempt}/${CONFIG.MAX_RETRIES} failed: ${message}`,
+        'warn'
+      );
       if (attempt < CONFIG.MAX_RETRIES) {
         await sleep(CONFIG.RETRY_DELAY_MS * attempt);
       }
@@ -310,21 +333,27 @@ function extractMetadata(html: string, url: string): PolicyMetadata {
   // Extract title from h1 or page title
   const h1Match = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
   const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
-  let title = h1Match?.[1]?.trim() || titleMatch?.[1]?.trim() || 'Unknown Policy';
+  let title =
+    h1Match?.[1]?.trim() || titleMatch?.[1]?.trim() || 'Unknown Policy';
   // Clean up title
   title = title.replace(/\s*\|\s*NSW Department of Education.*$/i, '').trim();
 
   // Extract reference number from content or URL
   const refMatch = html.match(/PD-\d{4}-\d{4}(-V[\d.]+)?/i);
-  const referenceNumber = refMatch?.[0] || extractPolicyCode(url)?.toUpperCase() || 'Unknown';
+  const referenceNumber =
+    refMatch?.[0] || extractPolicyCode(url)?.toUpperCase() || 'Unknown';
 
   // Extract version
   const versionMatch = html.match(/V\d+\.\d+(\.\d+)?/i);
   const version = versionMatch?.[0] || '';
 
   // Extract dates (DD/MM/YYYY format)
-  const lastUpdatedMatch = html.match(/(?:last\s+updated|updated)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})/i);
-  const implDateMatch = html.match(/(?:implementation\s+date)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})/i);
+  const lastUpdatedMatch = html.match(
+    /(?:last\s+updated|updated)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})/i
+  );
+  const implDateMatch = html.match(
+    /(?:implementation\s+date)[:\s]*(\d{1,2}\/\d{1,2}\/\d{4})/i
+  );
 
   const lastUpdated = lastUpdatedMatch?.[1] || '';
   const implementationDate = implDateMatch?.[1] || '';
@@ -429,7 +458,9 @@ function formatAsMarkdown(metadata: PolicyMetadata, content: string): string {
 
   // Metadata block with Policy URL for citation extraction
   parts.push(`**Policy URL:** ${metadata.url}`);
-  parts.push(`**Reference:** ${metadata.referenceNumber}${metadata.version ? ` (${metadata.version})` : ''}`);
+  parts.push(
+    `**Reference:** ${metadata.referenceNumber}${metadata.version ? ` (${metadata.version})` : ''}`
+  );
   if (metadata.lastUpdated) {
     parts.push(`**Last Updated:** ${metadata.lastUpdated}`);
   }
@@ -497,7 +528,10 @@ async function uploadToVectorStore(
     return { successful: 0, failed: 0 };
   }
 
-  log(`Uploading ${files.length} files to vector store ${vectorStoreId}...`, 'info');
+  log(
+    `Uploading ${files.length} files to vector store ${vectorStoreId}...`,
+    'info'
+  );
 
   let successful = 0;
   let failed = 0;
@@ -508,7 +542,10 @@ async function uploadToVectorStore(
     const batchNum = Math.floor(i / CONFIG.UPLOAD_BATCH_SIZE) + 1;
     const totalBatches = Math.ceil(files.length / CONFIG.UPLOAD_BATCH_SIZE);
 
-    log(`Uploading batch ${batchNum}/${totalBatches} (${batch.length} files)...`, 'info');
+    log(
+      `Uploading batch ${batchNum}/${totalBatches} (${batch.length} files)...`,
+      'info'
+    );
 
     try {
       // Create file streams for batch upload
@@ -525,7 +562,10 @@ async function uploadToVectorStore(
 
       if (fileBatch.status === 'completed') {
         successful += batch.length;
-        log(`Batch ${batchNum} completed: ${batch.length} files uploaded`, 'success');
+        log(
+          `Batch ${batchNum} completed: ${batch.length} files uploaded`,
+          'success'
+        );
       } else {
         // Some files may have failed
         log(`Batch ${batchNum} status: ${fileBatch.status}`, 'warn');
@@ -554,7 +594,9 @@ async function uploadToVectorStore(
 
 async function main(): Promise<void> {
   const isTestMode = process.argv.includes('--test');
-  const vectorStoreId = isTestMode ? CONFIG.TEST_VECTOR_STORE_ID : CONFIG.PROD_VECTOR_STORE_ID;
+  const vectorStoreId = isTestMode
+    ? CONFIG.TEST_VECTOR_STORE_ID
+    : CONFIG.PROD_VECTOR_STORE_ID;
 
   console.log(`
 ╔════════════════════════════════════════════════════════════╗
@@ -573,7 +615,10 @@ async function main(): Promise<void> {
     const store = await openai.vectorStores.retrieve(vectorStoreId);
     log(`Vector store verified: ${store.name || store.id}`, 'success');
   } catch (error) {
-    log(`Cannot access vector store ${vectorStoreId}. Check OPENAI_API_KEY.`, 'error');
+    log(
+      `Cannot access vector store ${vectorStoreId}. Check OPENAI_API_KEY.`,
+      'error'
+    );
     process.exit(1);
   }
 

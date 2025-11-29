@@ -8,7 +8,7 @@ export async function register() {
 
   // Keep Vercel OpenTelemetry for HTTP/request tracing
   registerOTel({
-    serviceName: 'ai-resume',
+    serviceName: 'policy-assist',
   });
 
   // Initialize HoneyHive via REST API (no OTel conflicts)

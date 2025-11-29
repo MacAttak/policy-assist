@@ -1,20 +1,20 @@
 import { vi } from 'vitest';
 
 // Mock OpenAI Agent SDK
-export const mockRunDanielAgent = vi.fn().mockResolvedValue({
-  response: 'Test response from Daniel',
+export const mockRunPolicyAgent = vi.fn().mockResolvedValue({
+  response: 'Test response from PolicyAssist',
   updatedHistory: [],
   reasoning: 'Test reasoning',
 });
 
 export const mockAgentRunner = {
   run: vi.fn().mockResolvedValue({
-    finalOutput: 'Test response from Daniel',
+    finalOutput: 'Test response from PolicyAssist',
     newItems: [
       {
         rawItem: {
           role: 'assistant',
-          content: [{ type: 'text', text: 'Test response from Daniel' }],
+          content: [{ type: 'text', text: 'Test response from PolicyAssist' }],
         },
       },
     ],

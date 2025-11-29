@@ -319,10 +319,7 @@ describe('POST /api/chat/stream', () => {
       const request = createMockRequest({ message: 'First message' });
       await POST(request);
 
-      expect(runPolicyAgentStream).toHaveBeenCalledWith(
-        'First message',
-        []
-      );
+      expect(runPolicyAgentStream).toHaveBeenCalledWith('First message', []);
     });
   });
 

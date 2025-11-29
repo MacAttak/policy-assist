@@ -160,7 +160,8 @@ export function createRunnerConfig(conversationId?: string) {
   // Add conversation groupId if provided (links traces in same conversation)
   if (conversationId) {
     config.groupId = `conversation_${conversationId}`;
-    (config.traceMetadata as Record<string, unknown>).conversationId = conversationId;
+    (config.traceMetadata as Record<string, unknown>).conversationId =
+      conversationId;
   }
 
   // Add project ID if specified (for project-specific resources)

@@ -50,7 +50,7 @@ export async function startSession(
     const response = await hh.session.startSession({
       session: {
         project: process.env.HONEYHIVE_PROJECT,
-        sessionName: config.sessionName || 'ai-resume-chat',
+        sessionName: config.sessionName || 'policy-assist-chat',
         source: process.env.VERCEL_ENV || 'development',
         inputs: config.inputs,
         metadata: config.metadata,

@@ -1,4 +1,5 @@
 # NSW Department of Education Policy Library Chatbot
+
 ## Solution Architecture & Implementation Strategy
 
 ---
@@ -10,6 +11,7 @@ This document presents a two-phase solution to address the NSW Department of Edu
 **Proposed Solution**: An AI-powered chatbot that provides accurate, cited responses to policy queries while requiring zero administrative overhead from the Policy Design and Governance team.
 
 **Key Design Principles**:
+
 - **Accuracy First**: Policies govern compliance and safety—zero tolerance for hallucination
 - **Mandatory Citations**: Every response linked to source policy documents
 - **Access Control**: Respect public vs. internal-only policy restrictions
@@ -37,22 +39,22 @@ This document presents a two-phase solution to address the NSW Department of Edu
 
 ## Business Challenge
 
-| Aspect | Detail |
-|--------|--------|
-| **Problem** | Policy documents are difficult to navigate and time-consuming to search |
-| **Impact** | Administrative burden, delayed access to vital compliance/safety information |
-| **Goal** | Reduce workload for school staff finding policy information |
+| Aspect      | Detail                                                                       |
+| ----------- | ---------------------------------------------------------------------------- |
+| **Problem** | Policy documents are difficult to navigate and time-consuming to search      |
+| **Impact**  | Administrative burden, delayed access to vital compliance/safety information |
+| **Goal**    | Reduce workload for school staff finding policy information                  |
 
 ## Stakeholder Assumptions to Manage
 
 The Policy team believes a chat interface will help. Key assumptions requiring validation:
 
-| Assumption | Reality Check | Our Approach |
-|------------|---------------|--------------|
-| "Chat will solve navigation issues" | Chat is one interface; must be accurate to add value | Focus on accuracy metrics before usability |
-| "AI can reliably answer policy questions" | RAG systems can hallucinate; policies are high-stakes | Multi-layer verification, mandatory citations |
-| "No extra admin work" | Initial setup required; ongoing sync needed | Automated ingestion pipeline, zero manual curation |
-| "Just use the policy library content" | Need to respect access controls, handle document updates | Role-based filtering, change detection |
+| Assumption                                | Reality Check                                            | Our Approach                                       |
+| ----------------------------------------- | -------------------------------------------------------- | -------------------------------------------------- |
+| "Chat will solve navigation issues"       | Chat is one interface; must be accurate to add value     | Focus on accuracy metrics before usability         |
+| "AI can reliably answer policy questions" | RAG systems can hallucinate; policies are high-stakes    | Multi-layer verification, mandatory citations      |
+| "No extra admin work"                     | Initial setup required; ongoing sync needed              | Automated ingestion pipeline, zero manual curation |
+| "Just use the policy library content"     | Need to respect access controls, handle document updates | Role-based filtering, change detection             |
 
 ## Critical Success Factors
 
@@ -105,13 +107,13 @@ The Policy team believes a chat interface will help. Key assumptions requiring v
 
 ## Why Two Phases?
 
-| Rationale | Benefit |
-|-----------|---------|
-| **De-risk before commitment** | Validate AI accuracy on real policy queries before enterprise investment |
-| **Fast feedback loops** | Policy team can evaluate within weeks, not months |
-| **Iterate on what matters** | Refine prompts, chunking, retrieval strategies with real usage |
-| **Build stakeholder confidence** | Demonstrate value before requesting infrastructure budget |
-| **Manage expectations** | Surface limitations early; set realistic success criteria |
+| Rationale                        | Benefit                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| **De-risk before commitment**    | Validate AI accuracy on real policy queries before enterprise investment |
+| **Fast feedback loops**          | Policy team can evaluate within weeks, not months                        |
+| **Iterate on what matters**      | Refine prompts, chunking, retrieval strategies with real usage           |
+| **Build stakeholder confidence** | Demonstrate value before requesting infrastructure budget                |
+| **Manage expectations**          | Surface limitations early; set realistic success criteria                |
 
 ---
 
@@ -341,17 +343,17 @@ Every response includes verifiable source attribution:
 
 ## Technology Stack (Phase 1)
 
-| Component | Technology | Rationale |
-|-----------|------------|-----------|
-| **Frontend** | Next.js 16 + React 19 | Modern streaming support, rapid iteration |
-| **UI** | shadcn/ui + Tailwind | Accessible components, fast prototyping |
-| **Auth** | Clerk | Quick demo user setup |
-| **AI Agent** | OpenAI Agent SDK | Built-in file search, tool calling, streaming |
-| **Vector Store** | OpenAI Vector Store | Zero infrastructure, automatic chunking |
-| **State** | Upstash Redis (Vercel KV) | Serverless conversation persistence |
-| **Evaluation** | DeepEval | RAG-specific metrics, CI/CD integration |
-| **Observability** | HoneyHive | Production tracing, quality monitoring |
-| **Deployment** | Vercel | Instant previews, edge functions |
+| Component         | Technology                | Rationale                                     |
+| ----------------- | ------------------------- | --------------------------------------------- |
+| **Frontend**      | Next.js 16 + React 19     | Modern streaming support, rapid iteration     |
+| **UI**            | shadcn/ui + Tailwind      | Accessible components, fast prototyping       |
+| **Auth**          | Clerk                     | Quick demo user setup                         |
+| **AI Agent**      | OpenAI Agent SDK          | Built-in file search, tool calling, streaming |
+| **Vector Store**  | OpenAI Vector Store       | Zero infrastructure, automatic chunking       |
+| **State**         | Upstash Redis (Vercel KV) | Serverless conversation persistence           |
+| **Evaluation**    | DeepEval                  | RAG-specific metrics, CI/CD integration       |
+| **Observability** | HoneyHive                 | Production tracing, quality monitoring        |
+| **Deployment**    | Vercel                    | Instant previews, edge functions              |
 
 ---
 
@@ -565,35 +567,35 @@ Enabled in Phase 2 for complex policy investigations:
 
 ## Phase 1 vs Phase 2 Features
 
-| Feature | Phase 1: Prototype | Phase 2: Enterprise |
-|---------|-------------------|---------------------|
-| **Deployment** | Vercel (managed) | AWS Sydney (self-hosted) |
-| **Data Sovereignty** | ⚠️ OpenAI US servers | ✅ All data in Australia |
-| **LLM Provider** | OpenAI GPT-4 | Amazon Bedrock (Claude) |
-| **Vector Storage** | OpenAI Vector Store | Aurora PostgreSQL + pgvector |
-| **Authentication** | Clerk (demo users) | Azure AD SSO |
-| **Access Control** | ❌ Public policies only | ✅ Role-based filtering |
-| **Frontend** | Custom Next.js | Open WebUI |
-| **Quick Chat Mode** | ✅ Agentic RAG | ✅ Agentic RAG |
-| **Deep Research Mode** | ❌ Not included | ✅ Multi-step iterative |
-| **Inline Citations** | ✅ [n] with links | ✅ [n] with links + preview |
-| **Document Sync** | Manual upload | Automated S3 pipeline |
-| **Evaluation** | DeepEval + HoneyHive | DeepEval + HoneyHive + CloudWatch |
-| **Audit Logging** | Basic | Comprehensive (CloudTrail) |
-| **Scalability** | Limited | Auto-scaling ECS + Aurora Serverless |
-| **Cost Model** | Pay-per-use (low) | Fixed + variable (higher) |
+| Feature                | Phase 1: Prototype      | Phase 2: Enterprise                  |
+| ---------------------- | ----------------------- | ------------------------------------ |
+| **Deployment**         | Vercel (managed)        | AWS Sydney (self-hosted)             |
+| **Data Sovereignty**   | ⚠️ OpenAI US servers    | ✅ All data in Australia             |
+| **LLM Provider**       | OpenAI GPT-4            | Amazon Bedrock (Claude)              |
+| **Vector Storage**     | OpenAI Vector Store     | Aurora PostgreSQL + pgvector         |
+| **Authentication**     | Clerk (demo users)      | Azure AD SSO                         |
+| **Access Control**     | ❌ Public policies only | ✅ Role-based filtering              |
+| **Frontend**           | Custom Next.js          | Open WebUI                           |
+| **Quick Chat Mode**    | ✅ Agentic RAG          | ✅ Agentic RAG                       |
+| **Deep Research Mode** | ❌ Not included         | ✅ Multi-step iterative              |
+| **Inline Citations**   | ✅ [n] with links       | ✅ [n] with links + preview          |
+| **Document Sync**      | Manual upload           | Automated S3 pipeline                |
+| **Evaluation**         | DeepEval + HoneyHive    | DeepEval + HoneyHive + CloudWatch    |
+| **Audit Logging**      | Basic                   | Comprehensive (CloudTrail)           |
+| **Scalability**        | Limited                 | Auto-scaling ECS + Aurora Serverless |
+| **Cost Model**         | Pay-per-use (low)       | Fixed + variable (higher)            |
 
 ## Agentic Pattern Comparison
 
-| Pattern | Phase 1 | Phase 2 |
-|---------|---------|---------|
-| **Adaptive Retrieval** | ✅ Query analysis + strategy selection | ✅ Enhanced with category routing |
-| **Corrective RAG** | ✅ Grade → Transform → Retry | ✅ + Web search fallback |
-| **Grounding Verification** | ✅ Hallucination check | ✅ + Citation accuracy validation |
-| **Self-RAG Reflection** | ✅ Answer quality check | ✅ + Completeness verification |
-| **Multi-Step Research** | ❌ | ✅ Plan → Iterate → Synthesize |
-| **Knowledge Gap Analysis** | ❌ | ✅ Dynamic follow-up questions |
-| **Progress Streaming** | ❌ | ✅ Real-time status updates |
+| Pattern                    | Phase 1                                | Phase 2                           |
+| -------------------------- | -------------------------------------- | --------------------------------- |
+| **Adaptive Retrieval**     | ✅ Query analysis + strategy selection | ✅ Enhanced with category routing |
+| **Corrective RAG**         | ✅ Grade → Transform → Retry           | ✅ + Web search fallback          |
+| **Grounding Verification** | ✅ Hallucination check                 | ✅ + Citation accuracy validation |
+| **Self-RAG Reflection**    | ✅ Answer quality check                | ✅ + Completeness verification    |
+| **Multi-Step Research**    | ❌                                     | ✅ Plan → Iterate → Synthesize    |
+| **Knowledge Gap Analysis** | ❌                                     | ✅ Dynamic follow-up questions    |
+| **Progress Streaming**     | ❌                                     | ✅ Real-time status updates       |
 
 ---
 
@@ -601,17 +603,17 @@ Enabled in Phase 2 for complex policy investigations:
 
 ## Risk Matrix
 
-| Risk | Phase 1 Impact | Phase 1 Controls | Phase 2 Impact | Phase 2 Controls |
-|------|----------------|------------------|----------------|------------------|
-| **Hallucination** (AI fabricates policy content) | 🔴 Critical | Grounding verification, mandatory citations, human review | 🔴 Critical | + Faithfulness metrics in CI/CD, production quality gates |
-| **Data Residency** (policy data leaves AU) | 🟡 Medium | OpenAI DPA, public policies only | 🟢 Low | AWS Sydney region, all processing in AU |
-| **Incorrect Access** (internal policies exposed) | 🟡 Medium | Public policies only, no internal docs | 🟢 Low | Azure AD role claims, query-time filtering |
-| **Policy Staleness** (outdated advice) | 🟡 Medium | Manual re-upload, last-updated display | 🟢 Low | Automated sync, change detection |
-| **Over-reliance** (users skip reading policies) | 🟡 Medium | Citation links encourage source review | 🟡 Medium | + "Consult policy owner" prompts |
-| **Scope Creep** (feature requests) | 🟡 Medium | Defined MVP scope | 🟡 Medium | + Change control process |
-| **Cost Overrun** | 🟢 Low | Pay-per-use, usage monitoring | 🟡 Medium | Budgets, rate limiting, cost alerts |
-| **Provider Dependency** | 🟡 Medium | Single LLM vendor (OpenAI) | 🟢 Low | Bedrock multi-model fallback |
-| **Performance** | 🟡 Medium | Vercel edge, streaming | 🟢 Low | Auto-scaling, CloudFront CDN |
+| Risk                                             | Phase 1 Impact | Phase 1 Controls                                          | Phase 2 Impact | Phase 2 Controls                                          |
+| ------------------------------------------------ | -------------- | --------------------------------------------------------- | -------------- | --------------------------------------------------------- |
+| **Hallucination** (AI fabricates policy content) | 🔴 Critical    | Grounding verification, mandatory citations, human review | 🔴 Critical    | + Faithfulness metrics in CI/CD, production quality gates |
+| **Data Residency** (policy data leaves AU)       | 🟡 Medium      | OpenAI DPA, public policies only                          | 🟢 Low         | AWS Sydney region, all processing in AU                   |
+| **Incorrect Access** (internal policies exposed) | 🟡 Medium      | Public policies only, no internal docs                    | 🟢 Low         | Azure AD role claims, query-time filtering                |
+| **Policy Staleness** (outdated advice)           | 🟡 Medium      | Manual re-upload, last-updated display                    | 🟢 Low         | Automated sync, change detection                          |
+| **Over-reliance** (users skip reading policies)  | 🟡 Medium      | Citation links encourage source review                    | 🟡 Medium      | + "Consult policy owner" prompts                          |
+| **Scope Creep** (feature requests)               | 🟡 Medium      | Defined MVP scope                                         | 🟡 Medium      | + Change control process                                  |
+| **Cost Overrun**                                 | 🟢 Low         | Pay-per-use, usage monitoring                             | 🟡 Medium      | Budgets, rate limiting, cost alerts                       |
+| **Provider Dependency**                          | 🟡 Medium      | Single LLM vendor (OpenAI)                                | 🟢 Low         | Bedrock multi-model fallback                              |
+| **Performance**                                  | 🟡 Medium      | Vercel edge, streaming                                    | 🟢 Low         | Auto-scaling, CloudFront CDN                              |
 
 ## Control Comparison Summary
 
@@ -649,14 +651,14 @@ Enabled in Phase 2 for complex policy investigations:
 
 ## What the Solution CANNOT Do
 
-| Limitation | Explanation | Mitigation |
-|------------|-------------|------------|
-| **Replace policy expertise** | Retrieves/summarises existing policy; cannot interpret ambiguous situations | Direct to policy owner for complex cases |
-| **Guarantee 100% accuracy** | Target >90% faithfulness; edge cases require human verification | Mandatory citations enable verification |
-| **Create new policy** | Read-only access to policy library | Clear messaging in UI |
-| **Handle grievances/complaints** | Requires human judgment and process | Redirect to appropriate channels |
-| **Provide legal advice** | Policy guidance ≠ legal advice | Disclaimer in responses |
-| **Access external information** | Only uses policy library content (as per brief) | Web search disabled by design |
+| Limitation                       | Explanation                                                                 | Mitigation                               |
+| -------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
+| **Replace policy expertise**     | Retrieves/summarises existing policy; cannot interpret ambiguous situations | Direct to policy owner for complex cases |
+| **Guarantee 100% accuracy**      | Target >90% faithfulness; edge cases require human verification             | Mandatory citations enable verification  |
+| **Create new policy**            | Read-only access to policy library                                          | Clear messaging in UI                    |
+| **Handle grievances/complaints** | Requires human judgment and process                                         | Redirect to appropriate channels         |
+| **Provide legal advice**         | Policy guidance ≠ legal advice                                              | Disclaimer in responses                  |
+| **Access external information**  | Only uses policy library content (as per brief)                             | Web search disabled by design            |
 
 ---
 
@@ -701,14 +703,14 @@ Enabled in Phase 2 for complex policy investigations:
 
 ## RAG Evaluation Metrics (DeepEval)
 
-| Metric | Target | What It Measures |
-|--------|--------|------------------|
-| **Faithfulness** | ≥ 90% | Is every claim supported by retrieved documents? |
-| **Answer Relevancy** | ≥ 85% | Does the answer address the question asked? |
-| **Contextual Precision** | ≥ 85% | Are the most relevant documents ranked first? |
-| **Contextual Recall** | ≥ 80% | Were all relevant documents retrieved? |
-| **Citation Accuracy** | 100% | Do citations match the actual source content? |
-| **Response Latency** | < 5s p95 | End-to-end response time |
+| Metric                   | Target   | What It Measures                                 |
+| ------------------------ | -------- | ------------------------------------------------ |
+| **Faithfulness**         | ≥ 90%    | Is every claim supported by retrieved documents? |
+| **Answer Relevancy**     | ≥ 85%    | Does the answer address the question asked?      |
+| **Contextual Precision** | ≥ 85%    | Are the most relevant documents ranked first?    |
+| **Contextual Recall**    | ≥ 80%    | Were all relevant documents retrieved?           |
+| **Citation Accuracy**    | 100%     | Do citations match the actual source content?    |
+| **Response Latency**     | < 5s p95 | End-to-end response time                         |
 
 ## Golden Test Dataset Structure
 
@@ -856,21 +858,23 @@ Enabled in Phase 2 for complex policy investigations:
 
 ### Zero Administrative Overhead - How We Achieve It
 
-| Task | Prototype | Enterprise |
-|------|-----------|------------|
-| Document upload | One-time manual upload | Automated S3 sync |
-| Document updates | Re-upload when changed | Auto-detect changes |
-| User management | Demo accounts | Azure AD (existing) |
-| Access control | N/A (public only) | Azure AD roles (existing) |
-| Quality monitoring | Dev team reviews | Automated alerts |
-| Feedback review | Dev team triages | Policy team queue (optional) |
+| Task               | Prototype              | Enterprise                   |
+| ------------------ | ---------------------- | ---------------------------- |
+| Document upload    | One-time manual upload | Automated S3 sync            |
+| Document updates   | Re-upload when changed | Auto-detect changes          |
+| User management    | Demo accounts          | Azure AD (existing)          |
+| Access control     | N/A (public only)      | Azure AD roles (existing)    |
+| Quality monitoring | Dev team reviews       | Automated alerts             |
+| Feedback review    | Dev team triages       | Policy team queue (optional) |
 
 ### Phase-Appropriate Disclaimers
 
 **Phase 1 (Prototype):**
+
 > "This is an early prototype for evaluation purposes. Responses should be verified against source policies before making compliance decisions."
 
 **Phase 2 (Production):**
+
 > "This assistant provides policy information with source citations. For complex or ambiguous situations, please consult the policy owner listed in each policy document."
 
 ---
@@ -940,45 +944,45 @@ Enabled in Phase 2 for complex policy investigations:
 
 ## Phase 1 Detailed Breakdown
 
-| Week | Focus | Deliverables |
-|------|-------|--------------|
-| **1-2** | Setup & Ingestion | Repository setup, OpenAI Vector Store configuration, policy document ingestion, basic agent scaffolding |
-| **3-4** | Agentic RAG Core | Adaptive retrieval, corrective RAG loop, grounding verification, custom policy tools |
-| **5-6** | Citations & Evaluation | Inline citation system, DeepEval integration, golden test dataset, HoneyHive tracing |
-| **7-8** | UAT & Iteration | Policy team evaluation, prompt refinement, feedback incorporation, success criteria validation |
+| Week    | Focus                  | Deliverables                                                                                            |
+| ------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| **1-2** | Setup & Ingestion      | Repository setup, OpenAI Vector Store configuration, policy document ingestion, basic agent scaffolding |
+| **3-4** | Agentic RAG Core       | Adaptive retrieval, corrective RAG loop, grounding verification, custom policy tools                    |
+| **5-6** | Citations & Evaluation | Inline citation system, DeepEval integration, golden test dataset, HoneyHive tracing                    |
+| **7-8** | UAT & Iteration        | Policy team evaluation, prompt refinement, feedback incorporation, success criteria validation          |
 
 ## Phase 2 Detailed Breakdown
 
-| Week | Focus | Deliverables |
-|------|-------|--------------|
-| **1-3** | AWS Infrastructure | VPC, Aurora PostgreSQL + pgvector, ECS clusters, S3 buckets, IAM roles (Terraform) |
-| **4-6** | Agent Migration | LangGraph agent, Bedrock integration, Quick Chat subgraph, citation formatter |
-| **7-8** | Frontend & Auth | Open WebUI deployment, Azure AD SSO, SCIM provisioning |
-| **9-10** | Access Control & Ingestion | Role-based filtering, automated document sync pipeline, change detection |
-| **11-12** | Security & Launch | Penetration testing, performance testing, Deep Research mode, documentation, production cutover |
+| Week      | Focus                      | Deliverables                                                                                    |
+| --------- | -------------------------- | ----------------------------------------------------------------------------------------------- |
+| **1-3**   | AWS Infrastructure         | VPC, Aurora PostgreSQL + pgvector, ECS clusters, S3 buckets, IAM roles (Terraform)              |
+| **4-6**   | Agent Migration            | LangGraph agent, Bedrock integration, Quick Chat subgraph, citation formatter                   |
+| **7-8**   | Frontend & Auth            | Open WebUI deployment, Azure AD SSO, SCIM provisioning                                          |
+| **9-10**  | Access Control & Ingestion | Role-based filtering, automated document sync pipeline, change detection                        |
+| **11-12** | Security & Launch          | Penetration testing, performance testing, Deep Research mode, documentation, production cutover |
 
 ## Go/No-Go Criteria
 
 ### Phase 1 → Phase 2 Gate
 
-| Criterion | Target | Measurement |
-|-----------|--------|-------------|
-| Faithfulness | ≥ 90% | DeepEval on golden dataset |
-| Answer Relevancy | ≥ 85% | DeepEval on golden dataset |
-| Citation Accuracy | 100% | Manual review of 50 samples |
-| Policy Team Satisfaction | ≥ 4/5 | Survey of evaluation participants |
-| Response Time | < 5s p95 | HoneyHive latency tracking |
+| Criterion                    | Target    | Measurement                       |
+| ---------------------------- | --------- | --------------------------------- |
+| Faithfulness                 | ≥ 90%     | DeepEval on golden dataset        |
+| Answer Relevancy             | ≥ 85%     | DeepEval on golden dataset        |
+| Citation Accuracy            | 100%      | Manual review of 50 samples       |
+| Policy Team Satisfaction     | ≥ 4/5     | Survey of evaluation participants |
+| Response Time                | < 5s p95  | HoneyHive latency tracking        |
 | Zero Critical Hallucinations | 0 in eval | Human review of flagged responses |
 
 ### Phase 2 Production Gate
 
-| Criterion | Target | Measurement |
-|-----------|--------|-------------|
-| All Phase 1 criteria | Maintained | Same as above |
-| Access Control | 100% correct | Penetration test results |
-| Availability | > 99.5% | CloudWatch uptime |
-| Security Review | Passed | Security team sign-off |
-| Load Test | 100 concurrent users | Performance test results |
+| Criterion            | Target               | Measurement              |
+| -------------------- | -------------------- | ------------------------ |
+| All Phase 1 criteria | Maintained           | Same as above            |
+| Access Control       | 100% correct         | Penetration test results |
+| Availability         | > 99.5%              | CloudWatch uptime        |
+| Security Review      | Passed               | Security team sign-off   |
+| Load Test            | 100 concurrent users | Performance test results |
 
 ---
 
@@ -1028,30 +1032,30 @@ CREATE TABLE policy_chunks (
     chunk_index INTEGER NOT NULL,
     content TEXT NOT NULL,
     embedding vector(1536),  -- Titan embeddings dimension
-    
+
     -- Access control
     access_level VARCHAR(50) NOT NULL,  -- public, staff_only, principal_only, executive_only
     required_roles TEXT[],
-    
+
     -- Location metadata
     section_number VARCHAR(50),
     section_title VARCHAR(255),
     page_number INTEGER,
-    
+
     -- Audit
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
 -- HNSW index for fast similarity search
-CREATE INDEX policy_chunks_embedding_idx 
-ON policy_chunks 
+CREATE INDEX policy_chunks_embedding_idx
+ON policy_chunks
 USING hnsw (embedding vector_cosine_ops)
 WITH (m = 16, ef_construction = 64);
 
 -- Partial index for public policies (faster public queries)
-CREATE INDEX policy_chunks_public_idx 
-ON policy_chunks (embedding) 
+CREATE INDEX policy_chunks_public_idx
+ON policy_chunks (embedding)
 WHERE access_level = 'public';
 
 -- Policy metadata
@@ -1101,7 +1105,7 @@ def retrieve_with_access_control(
     top_k: int = 10
 ) -> list[dict]:
     """Retrieve policy chunks filtered by user access level."""
-    
+
     # Map roles to accessible levels
     role_to_access = {
         "public": ["public"],
@@ -1109,15 +1113,15 @@ def retrieve_with_access_control(
         "doe.principal": ["public", "staff_only", "principal_only"],
         "doe.executive": ["public", "staff_only", "principal_only", "executive_only"]
     }
-    
+
     # Get highest access level from user's roles
     accessible_levels = set()
     for role in user_roles:
         accessible_levels.update(role_to_access.get(role, ["public"]))
-    
+
     # Query with access filter
     sql = """
-        SELECT 
+        SELECT
             pc.id,
             pc.content,
             pc.section_number,
@@ -1133,7 +1137,7 @@ def retrieve_with_access_control(
         ORDER BY pc.embedding <=> %s::vector
         LIMIT %s
     """
-    
+
     return db.execute(sql, [
         query_embedding,
         list(accessible_levels),
@@ -1160,35 +1164,35 @@ class PolicyState(TypedDict):
 
 def create_policy_agent():
     graph = StateGraph(PolicyState)
-    
+
     # Entry: authenticate and route
     graph.add_node("authenticate", authenticate_user)
     graph.add_node("route_mode", route_by_mode)
-    
+
     # Quick Chat subgraph
     graph.add_node("retrieve", retrieve_policies)
     graph.add_node("grade", grade_documents)
     graph.add_node("transform", transform_query)
     graph.add_node("generate", generate_response)
     graph.add_node("verify", verify_grounding)
-    
+
     # Deep Research subgraph (Phase 2 only)
     graph.add_node("plan", create_research_plan)
     graph.add_node("research_loop", execute_research_iteration)
     graph.add_node("synthesize", synthesize_report)
-    
+
     # Shared: citation formatting
     graph.add_node("format_citations", format_inline_citations)
-    
+
     # Edges
     graph.add_edge(START, "authenticate")
     graph.add_edge("authenticate", "route_mode")
-    
+
     graph.add_conditional_edges("route_mode", lambda s: s["mode"], {
         "quick": "retrieve",
         "deep": "plan"
     })
-    
+
     # Quick chat flow
     graph.add_edge("retrieve", "grade")
     graph.add_conditional_edges("grade", grade_router, {
@@ -1201,7 +1205,7 @@ def create_policy_agent():
         "grounded": "format_citations",
         "hallucinated": "generate"
     })
-    
+
     # Deep research flow
     graph.add_edge("plan", "research_loop")
     graph.add_conditional_edges("research_loop", research_router, {
@@ -1209,10 +1213,10 @@ def create_policy_agent():
         "complete": "synthesize"
     })
     graph.add_edge("synthesize", "format_citations")
-    
+
     # Exit
     graph.add_edge("format_citations", END)
-    
+
     return graph.compile()
 ```
 
@@ -1228,10 +1232,11 @@ This solution addresses the NSW Department of Education's policy navigation chal
 4. **Zero Admin Overhead**: Automated document sync, no manual curation required
 5. **Enterprise-Ready**: Data sovereignty, access control, audit logging in Phase 2
 
-**Key Stakeholder Message**: 
+**Key Stakeholder Message**:
+
 > "We're building an AI assistant that provides accurate, verifiable policy information—not a replacement for policy expertise. The prototype phase lets us demonstrate value and refine accuracy before committing to enterprise infrastructure."
 
 ---
 
-*Document prepared for NSW DoE Policy Chatbot presentation*
-*Version: 1.0 | Date: November 2025*
+_Document prepared for NSW DoE Policy Chatbot presentation_
+_Version: 1.0 | Date: November 2025_

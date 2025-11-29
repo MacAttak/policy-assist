@@ -1,195 +1,169 @@
-# AI Resume - Chat with Daniel McCarthy
+# NSW DoE Policy Chatbot
 
-An AI-powered resume assistant built with Next.js, OpenAI AgentSDK, and modern web technologies.
+An AI-powered policy assistant demonstrating **Agentic RAG patterns** for querying NSW Department of Education policies. Built with Next.js 16, OpenAI Agent SDK, and modern observability tooling.
+
+## Live Demo
+
+**[policy-assist-gamma.vercel.app](https://policy-assist-gamma.vercel.app)**
 
 ## Architecture
 
 ```
-Next.js (Vercel) → OpenAI AgentSDK → GPT-5 + File Search + Cal.com Tools
-        ↓                                    ↓
-Clerk Auth + Upstash Redis              Cal.com API v2
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         AGENTIC RAG WORKFLOW                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│   User Query                                                                │
+│       │                                                                     │
+│       ▼                                                                     │
+│   ┌───────────────┐                                                         │
+│   │  File Search  │ ──── OpenAI Vector Store (208 NSW DoE Policies)         │
+│   └───────────────┘                                                         │
+│           │                                                                 │
+│           ▼                                                                 │
+│   ┌───────────────┐        ┌───────────────────┐                           │
+│   │ Grade Docs    │───No──▶│ Transform Query   │──┐                        │
+│   │ (Relevance)   │        │ (Policy Terms)    │  │                        │
+│   └───────────────┘        └───────────────────┘  │                        │
+│           │                                       │                        │
+│          Yes                                      │                        │
+│           │◀──────────────────────────────────────┘                        │
+│           ▼                        Retry with improved query               │
+│   ┌───────────────┐                                                         │
+│   │ Generate      │                                                         │
+│   │ Response      │                                                         │
+│   └───────────────┘                                                         │
+│           │                                                                 │
+│           ▼                                                                 │
+│   ┌───────────────┐                                                         │
+│   │ Verify        │ ──── Anti-hallucination check                          │
+│   │ Grounding     │                                                         │
+│   └───────────────┘                                                         │
+│           │                                                                 │
+│           ▼                                                                 │
+│   ┌───────────────┐                                                         │
+│   │ Format        │ ──── Clickable policy links [1], [2], etc.             │
+│   │ Citations     │                                                         │
+│   └───────────────┘                                                         │
+│           │                                                                 │
+│           ▼                                                                 │
+│   Grounded Response with References                                         │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**📄 Full Architecture Documentation:** [docs/architecture.md](docs/architecture.md)
+## Agentic RAG Patterns
+
+This project implements three key agentic patterns for reliable policy retrieval:
+
+### 1. Corrective RAG Loop
+
+When initial retrieval yields low-relevance results, the agent:
+
+- **Grades** retrieved documents using LLM-as-Judge pattern
+- **Transforms** the query with policy-specific terminology
+- **Retries** retrieval with the improved query
+
+```typescript
+// Example: "phone policy" → "NSW Department of Education mobile device policy procedure telecommunications"
+```
+
+### 2. Grounding Verification
+
+Before delivering responses, the agent verifies claims are grounded in source documents:
+
+- Extracts factual statements from the response
+- Checks each statement against retrieved policy content
+- Flags unsupported claims for regeneration
+
+### 3. Citation Formatting
+
+Responses include clickable citations linking to official policy documents:
+
+- Inline markers `[1]`, `[2]` reference specific policies
+- References section with markdown links to NSW DoE Policy Library
+- Policy URLs extracted from embedded document metadata
+
+## Features
+
+- **Vector Search**: 208 NSW DoE policies indexed in OpenAI Vector Store
+- **Real-time Streaming**: Token-by-token response streaming
+- **Rate Limiting**: Per-user quotas via Vercel KV (10/min, 100/day)
+- **Observability**: Full trace logging with HoneyHive
+- **Authentication**: Clerk-based user authentication
+- **Dark Mode**: System-aware theme switching
 
 ## Tech Stack
 
-- **Framework**: Next.js 16 with App Router
-- **UI**: Tailwind CSS + shadcn/ui components + Dark Mode
-- **Auth**: Clerk
-- **AI Agent**: OpenAI AgentSDK with File Search + Custom Cal.com Tools
-- **Meeting Booking**: Cal.com API v2
-- **Rate Limiting**: Upstash Redis
-- **Conversation State**: Upstash Redis (via Vercel KV SDK)
-- **Deployment**: Vercel
-
-## Project Status: ✅ COMPLETE & PRODUCTION READY
-
-### ✅ All Features Implemented
-
-1. **Project Setup** ✅
-   - Next.js 16 project with TypeScript and React 19
-   - Tailwind CSS configuration
-   - All dependencies installed
-
-2. **Backend/API** ✅
-   - Agent module with OpenAI AgentSDK ([src/lib/agent.ts](src/lib/agent.ts))
-   - Cal.com integration with custom agent tools ([src/lib/cal-tools.ts](src/lib/cal-tools.ts), [src/lib/cal-client.ts](src/lib/cal-client.ts))
-   - Conversation state management ([src/lib/conversation.ts](src/lib/conversation.ts))
-   - Rate limiting with Redis ([src/lib/rate-limit.ts](src/lib/rate-limit.ts))
-   - Chat API route with streaming ([src/app/api/chat/stream/route.ts](src/app/api/chat/stream/route.ts))
-   - Usage stats endpoint ([src/app/api/usage/route.ts](src/app/api/usage/route.ts))
-   - Clear conversation endpoint ([src/app/api/conversation/clear/route.ts](src/app/api/conversation/clear/route.ts))
-   - Cal.com webhook handler ([src/app/api/cal/webhook/route.ts](src/app/api/cal/webhook/route.ts))
-
-3. **Frontend Components** ✅
-   - shadcn/ui base components (Button, Input, Card, Textarea, Alert, Badge, Avatar, Dialog)
-   - Chat interface with modern UX and streaming
-   - Message list with markdown rendering & syntax highlighting
-   - Usage stats display with quota badges
-   - Auto-resizing chat input
-   - Dark mode support with toggle
-   - Meeting booking button with Cal.com embed modal
-
-4. **Authentication & Pages** ✅
-   - Clerk authentication integrated
-   - Landing page with feature highlights
-   - Protected chat page
-   - Middleware for route protection
-
-5. **Modern UX Enhancements** ✅
-   - Dark mode toggle (light/dark/system)
-   - Code syntax highlighting with copy button
-   - Auto-scroll to latest message
-   - Suggested questions that work
-   - Improved message bubbles and spacing
-   - Theme-aware components
-
-6. **AI-Powered Meeting Booking** ✅
-   - Conversational booking through AI agent
-   - Custom Cal.com tools for availability checking and booking
-   - Smart timezone handling (UTC internal, Sydney display)
-   - Tool-based time conversion (no LLM calculations)
-   - 24-hour minimum notice enforcement
-   - Network resilience with retry logic
-   - Inline Cal.com booking embed as fallback
-   - Webhook integration for booking events
-   - **📄 Full Cal.com Integration Guide:** [docs/CALCOM_INTEGRATION.md](docs/CALCOM_INTEGRATION.md)
+| Layer         | Technology                         |
+| ------------- | ---------------------------------- |
+| Framework     | Next.js 16 (App Router, Turbopack) |
+| AI Agent      | OpenAI Agent SDK + File Search     |
+| Auth          | Clerk                              |
+| Rate Limiting | Vercel KV (Redis)                  |
+| Observability | HoneyHive + OpenTelemetry          |
+| Styling       | Tailwind CSS + shadcn/ui           |
+| Deployment    | Vercel                             |
 
 ## Quick Start
 
 ### Prerequisites
 
-- Node.js ≥20.0.0
-- npm ≥10.0.0
-- Vercel CLI (for environment variable management)
+- Node.js >= 20.0.0
+- npm >= 10.0.0
+- Vercel CLI (`npm i -g vercel`)
 
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/MacAttak/ai-resume.git
-cd ai-resume
-```
-
-### 2. Install Dependencies
+### Setup
 
 ```bash
+# Clone repository
+git clone https://github.com/MacAttak/policy-assist.git
+cd policy-assist
+
+# Install dependencies
 npm install
-```
 
-### 3. Install Vercel CLI
-
-```bash
-npm install -g vercel
-```
-
-### 4. Link to Vercel Project
-
-```bash
+# Link to Vercel project and pull environment variables
 vercel link
-```
-
-Follow the prompts to link to your Vercel project.
-
-### 5. Pull Environment Variables
-
-```bash
 npm run env:pull
-```
 
-This command pulls environment variables from Vercel and creates a `.env.local` file. All secrets are managed securely through the Vercel Dashboard and pulled locally for development.
-
-**Important:**
-
-- Never commit `.env.local` files to git
-- Use `.env.example` as a reference for required variables
-- See [SECURITY.md](SECURITY.md) for secrets management best practices
-
-### 6. Run Development Server
-
-```bash
+# Run development server
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000)
 
-## Environment Variable Management
-
-### Using Vercel as Secrets Manager
-
-All environment variables are managed through the Vercel Dashboard for security and team collaboration.
-
-**Pull latest variables:**
-
-```bash
-npm run env:pull                    # Development environment
-npm run env:pull:preview            # Preview environment
-npm run env:pull:production         # Production environment
-```
-
-**Add new variable:**
-
-1. Add to Vercel Dashboard → Project Settings → Environment Variables
-2. Select appropriate environments (Development, Preview, Production)
-3. Mark as "Sensitive" for API keys/secrets
-4. Pull locally: `npm run env:pull`
-
-See [SECURITY.md](SECURITY.md) for complete secrets management documentation.
-
 ## Environment Variables
 
-| Variable                            | Description                                         | Required |
-| ----------------------------------- | --------------------------------------------------- | -------- |
-| `OPENAI_API_KEY`                    | OpenAI API key for AgentSDK                         | Yes      |
-| `OPENAI_PROJECT_ID`                 | OpenAI project ID (optional, for project resources) | No       |
-| `OPENAI_VECTOR_STORE_ID`            | OpenAI Vector Store ID for file search              | Yes      |
-| `PRODUCTION_MODEL`                  | Production model override (default: gpt-5.1)        | No       |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key                               | Yes      |
-| `CLERK_SECRET_KEY`                  | Clerk secret key                                    | Yes      |
-| `UPSTASH_REDIS_REST_URL`            | Upstash Redis URL                                   | Yes      |
-| `UPSTASH_REDIS_REST_TOKEN`          | Upstash Redis token                                 | Yes      |
-| `KV_REST_API_URL`                   | Vercel KV URL (auto-added)                          | Yes      |
-| `KV_REST_API_TOKEN`                 | Vercel KV token (auto-added)                        | Yes      |
-| `CAL_API_KEY`                       | Cal.com API v2 key (for meeting booking)            | Yes\*    |
-| `CAL_EVENT_TYPE_ID_15MIN`           | Cal.com event type ID for 15min meetings            | Yes\*    |
-| `CAL_EVENT_TYPE_ID_30MIN`           | Cal.com event type ID for 30min meetings            | Yes\*    |
-| `NEXT_PUBLIC_CAL_USERNAME`          | Cal.com username for inline booking embed           | Yes\*    |
-| `CAL_WEBHOOK_SECRET`                | Cal.com webhook secret for signature verification   | No       |
+| Variable                            | Description                        |
+| ----------------------------------- | ---------------------------------- |
+| `OPENAI_API_KEY`                    | OpenAI API key                     |
+| `OPENAI_VECTOR_STORE_ID`            | Vector Store with policy documents |
+| `PRODUCTION_MODEL`                  | Model override (default: gpt-4.1)  |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                   |
+| `CLERK_SECRET_KEY`                  | Clerk secret key                   |
+| `KV_REST_API_URL`                   | Vercel KV URL                      |
+| `KV_REST_API_TOKEN`                 | Vercel KV token                    |
+| `HONEYHIVE_API_KEY`                 | HoneyHive observability key        |
+| `HONEYHIVE_PROJECT`                 | HoneyHive project name             |
 
-\* Required for meeting booking functionality
+## Policy Extraction
 
-## Features
+The repository includes a script to extract and load NSW DoE policies:
 
-- **AI-Powered Chat**: Chat with an AI agent trained on Daniel's professional experience
-- **File Search RAG**: Retrieves accurate information from uploaded resume documents
-- **Meeting Booking**: Book meetings conversationally through the AI agent or inline Cal.com embed
-- **Smart Time Management**: Tool-based timezone conversion (UTC internal, Sydney display) with zero LLM calculations
-- **Conversation History**: Maintains context across multiple messages
-- **Rate Limiting**: 10 messages/minute, 100 messages/day per user
-- **Authentication**: Secure user authentication with Clerk
-- **Real-time Responses**: Streaming responses from the AI agent
-- **Dark Mode**: Full theme support with light/dark/system modes
-- **Network Resilience**: Automatic retries with exponential backoff for Cal.com API calls
+```bash
+# Test with 5 policies
+npm run load:policies:test
+
+# Full extraction (208 policies, ~10 minutes)
+npm run load:policies
+```
+
+Policies are extracted from [education.nsw.gov.au/policy-library](https://education.nsw.gov.au/policy-library) with:
+
+- Ethical rate limiting (2.5s between requests)
+- Embedded Policy URLs for citation linking
+- Batch upload to OpenAI Vector Store
 
 ## Project Structure
 
@@ -197,77 +171,35 @@ See [SECURITY.md](SECURITY.md) for complete secrets management documentation.
 src/
 ├── app/
 │   ├── api/
-│   │   ├── cal/webhook/route.ts    # Cal.com webhook handler ✅
-│   │   ├── chat/
-│   │   │   └── stream/route.ts     # Streaming chat endpoint ✅
-│   │   ├── conversation/
-│   │   │   ├── route.ts            # Get conversation history ✅
-│   │   │   └── clear/route.ts      # Clear conversation ✅
-│   │   └── usage/route.ts          # Usage stats ✅
-│   ├── chat/
-│   │   └── page.tsx                # Protected chat page ✅
-│   ├── sign-in/[[...sign-in]]/page.tsx  # Clerk sign-in ✅
-│   ├── sign-up/[[...sign-up]]/page.tsx  # Clerk sign-up ✅
-│   ├── layout.tsx                  # Root layout with providers ✅
-│   ├── page.tsx                    # Landing page ✅
-│   └── globals.css                 # Global styles ✅
+│   │   ├── chat/stream/route.ts    # Streaming chat endpoint
+│   │   ├── conversation/           # Conversation management
+│   │   └── usage/route.ts          # Rate limit stats
+│   ├── chat/page.tsx               # Protected chat page
+│   └── page.tsx                    # Landing page
 ├── components/
-│   ├── ui/                         # shadcn/ui components ✅
-│   ├── booking-button.tsx          # Meeting booking button ✅
-│   ├── booking-modal.tsx           # Cal.com embed modal ✅
-│   ├── chat-input.tsx              # Auto-resizing input ✅
-│   ├── chat-interface.tsx          # Main chat component ✅
-│   ├── message-list.tsx            # Message rendering ✅
-│   ├── theme-provider.tsx          # Dark mode provider ✅
-│   ├── theme-toggle.tsx            # Theme switcher ✅
-│   └── usage-display.tsx           # Rate limit display ✅
+│   ├── chat-interface.tsx          # Main chat component
+│   ├── message-list.tsx            # Message rendering
+│   └── ui/                         # shadcn/ui components
 ├── lib/
-│   ├── agent.ts                    # OpenAI AgentSDK wrapper ✅
-│   ├── agent-config.ts             # Agent instructions & config ✅
-│   ├── cal-client.ts               # Cal.com API client ✅
-│   ├── cal-tools.ts                # Custom Cal.com agent tools ✅
-│   ├── cal-types.ts                # Cal.com TypeScript types ✅
-│   ├── conversation.ts             # Conversation state (Redis) ✅
-│   ├── rate-limit.ts               # Rate limiting ✅
-│   └── utils.ts                    # Utility functions ✅
-├── middleware.ts                   # Clerk auth middleware ✅
-└── docs/
-    ├── architecture.md             # Architecture documentation ✅
-    └── CALCOM_INTEGRATION.md       # Cal.com setup guide ✅
+│   ├── agent-config.ts             # Agent instructions
+│   ├── policy-tools.ts             # Agentic RAG tools
+│   ├── rate-limit.ts               # Per-user rate limiting
+│   └── honeyhive-client.ts         # Observability
+scripts/
+└── load-policy-documents.ts        # Policy extraction script
 ```
 
-## Key Technical Decisions
+## Documentation
 
-### Time Management Architecture
-
-Research showed that LLMs have architectural limitations with temporal calculations, leading to off-by-one errors and timezone mistakes. Our implementation follows industry best practices:
-
-- **Tools handle ALL time conversions** - The LLM never calculates dates or converts timezones
-- **ISO 8601 UTC internally** - All API calls use UTC timestamps with 'Z' suffix
-- **Local timezone for display** - Sydney (Australia/Sydney) timezone for user-facing times
-- **UTC timestamp mappings** - Tool responses include exact UTC timestamps for the LLM to copy, not calculate
-
-This architecture eliminates LLM temporal reasoning errors while maintaining a clean UX.
-
-### Cal.com API Integration
-
-- **30-minute availability window** - Wide enough for Cal.com's date-grouped API while preventing race conditions
-- **Network resilience** - 60s timeout, 3 retries, exponential backoff (2s, 4s, 8s)
-- **Smart date regrouping** - Slots regrouped by local Sydney date instead of UTC date key
-- **Dual booking paths** - Conversational AI agent tools + inline Cal.com embed fallback
-
-See [docs/CALCOM_INTEGRATION.md](docs/CALCOM_INTEGRATION.md) for comprehensive setup and implementation details.
-
-## Contributing
-
-Contributions are welcome! Feel free to open issues or submit pull requests.
+- [Architecture Design](docs/architecture.md)
+- [Deployment Guide](docs/deployment.md)
+- [Security Policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT License - see [LICENSE](LICENSE)
 
 ## Author
 
-**Daniel McCarthy**
-
-- GitHub: [@MacAttak](https://github.com/MacAttak)
+**Daniel McCarthy** - [@MacAttak](https://github.com/MacAttak)

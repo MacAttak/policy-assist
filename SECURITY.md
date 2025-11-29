@@ -1,6 +1,6 @@
 # Security Guidelines
 
-This document outlines security practices, procedures, and guidelines for the AI-Resume application.
+This document outlines security practices, procedures, and guidelines for the PolicyAssist application.
 
 ## Environment Variables & Secrets Management
 
@@ -32,7 +32,7 @@ This creates/updates `.env.local` with development environment variables from Ve
 
 When rotating secrets (recommended quarterly or after potential exposure):
 
-1. **Generate new secret** in the service dashboard (OpenAI, Clerk, Cal.com, etc.)
+1. **Generate new secret** in the service dashboard (OpenAI, Clerk, etc.)
 2. **Update in Vercel Dashboard:**
    - Navigate to Project Settings → Environment Variables
    - Click the variable to edit
@@ -46,9 +46,7 @@ When rotating secrets (recommended quarterly or after potential exposure):
 
 - OpenAI API Key
 - Clerk Secret Key
-- Upstash Redis Token
-- Cal.com API Key
-- Cal.com Webhook Secret
+- Vercel KV Token
 - HoneyHive API Key
 
 ## Security Headers
@@ -70,10 +68,7 @@ Security headers are configured in [`vercel.json`](vercel.json) and applied at t
 
 ```bash
 # Test production headers
-curl -I https://chatwithdan.chat/ | grep -iE "(x-frame|content-security|x-content-type)"
-
-# Test preview deployment headers
-curl -I https://[your-preview-url].vercel.app/ | grep -iE "(x-frame|content-security)"
+curl -I https://policy-assist-gamma.vercel.app/ | grep -iE "(x-frame|content-security|x-content-type)"
 ```
 
 ## Logging Best Practices
@@ -94,21 +89,15 @@ logger.info('User action', {
 
 // Error logging
 logger.error('API request failed', error);
-
-// Warning logging
-logger.warn('Rate limit approaching', { userId, remaining: 5 });
-
-// Debug logging (only in development)
-logger.debug('Processing request', { requestId });
 ```
 
 ### Sanitized Fields
 
 The following fields are automatically redacted:
 
-- email, attendeeEmail
+- email
 - phone, phoneNumber
-- name, attendeeName
+- name
 - password
 - token, secret, apiKey
 - authorization, cookie, session
@@ -116,10 +105,9 @@ The following fields are automatically redacted:
 ### Never Log
 
 - API keys or secrets
-- Full credit card numbers
 - Passwords or password hashes
-- Social security numbers
 - OAuth tokens
+- User conversation content
 
 ## Input Validation
 
@@ -129,20 +117,9 @@ Chat messages are limited to 4,000 characters to prevent:
 
 - DoS attacks via large payloads
 - Memory exhaustion
-- Database overflow
+- Token abuse
 
 Enforced in: [`src/app/api/chat/stream/route.ts`](src/app/api/chat/stream/route.ts)
-
-### Cal.com Booking Validation
-
-All booking parameters are validated using Zod schemas:
-
-- Email format validation
-- Timezone validation (IANA format)
-- Date/time validation (24-hour minimum notice)
-- Required vs optional field enforcement
-
-Enforced in: [`src/lib/cal-tools.ts`](src/lib/cal-tools.ts)
 
 ## Rate Limiting
 
@@ -159,7 +136,7 @@ Enforced in: [`src/lib/cal-tools.ts`](src/lib/cal-tools.ts)
 
 ### Bypassing Rate Limits
 
-Rate limits are enforced at the API level and cannot be bypassed without authentication. Attempts to circumvent rate limits are logged and may result in account suspension.
+Rate limits are enforced at the API level and cannot be bypassed without authentication. Attempts to circumvent rate limits are logged.
 
 ## Authentication & Authorization
 
@@ -173,26 +150,11 @@ Rate limits are enforced at the API level and cannot be bypassed without authent
 ### Protected Routes
 
 - `/chat` - Main chat interface
-- `/api/*` - All API endpoints (except `/api/cal/webhook`)
+- `/api/*` - All API endpoints
 
 ### Public Routes
 
 - `/` - Landing page
-- `/api/cal/webhook` - Cal.com webhook (HMAC verified)
-
-## Webhook Security
-
-### Cal.com Webhook Verification
-
-Webhooks use HMAC SHA-256 signature verification to ensure authenticity.
-
-**Implementation:** [`src/app/api/cal/webhook/route.ts`](src/app/api/cal/webhook/route.ts)
-
-```typescript
-// Webhooks are verified using the CAL_WEBHOOK_SECRET
-// Invalid signatures return 401 Unauthorized
-// Replay attacks are mitigated by signature verification
-```
 
 ## Vercel Security Features
 
@@ -246,8 +208,6 @@ If a secret is compromised or accidentally exposed:
 
 ### Security Issue Reporting
 
-**Report security issues to:** security@chatwithdan.com
-
 **DO NOT** open public GitHub issues for security vulnerabilities.
 
 **Include in your report:**
@@ -267,12 +227,11 @@ If a secret is compromised or accidentally exposed:
 
 ### Data Retention
 
-| Data Type               | Retention Period   | Storage Location       |
-| ----------------------- | ------------------ | ---------------------- |
-| Conversation history    | 7 days             | Upstash Redis          |
-| User data (name, email) | Managed by Clerk   | Clerk infrastructure   |
-| Meeting bookings        | Managed by Cal.com | Cal.com infrastructure |
-| Application logs        | 7 days             | Vercel logs            |
+| Data Type               | Retention Period | Storage Location     |
+| ----------------------- | ---------------- | -------------------- |
+| Conversation history    | 7 days           | Vercel KV (Redis)    |
+| User data (name, email) | Managed by Clerk | Clerk infrastructure |
+| Application logs        | 7 days           | Vercel logs          |
 
 ## Security Checklist
 
@@ -284,12 +243,12 @@ If a secret is compromised or accidentally exposed:
 - [ ] Mark sensitive environment variables as "Sensitive" in Vercel
 - [ ] Pull environment variables before local development
 - [ ] Review security headers in preview deployments
-- [ ] Run tests before merging: `npm run test:all`
+- [ ] Run tests before merging: `npm test`
 
 ### For Production Deployments
 
 - [ ] Verify all environment variables are set in Production environment
-- [ ] Test security headers: `curl -I https://chatwithdan.chat/`
+- [ ] Test security headers: `curl -I https://policy-assist-gamma.vercel.app/`
 - [ ] Verify rate limiting is active
 - [ ] Check Vercel Dashboard → Security for any alerts
 - [ ] Monitor application logs for anomalies
@@ -313,4 +272,5 @@ If a secret is compromised or accidentally exposed:
 
 ## Version History
 
-- **v1.0.0** (2025-11-24): Initial security documentation with Vercel secrets management, PII sanitization, and security headers
+- **v2.0.0** (2024-11): Updated for PolicyAssist, removed Cal.com references, updated domains
+- **v1.0.0** (2024-11): Initial security documentation
