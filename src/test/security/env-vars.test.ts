@@ -66,8 +66,8 @@ describe('Environment Variable Security', () => {
         'OPENAI_VECTOR_STORE_ID',
         'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY',
         'CLERK_SECRET_KEY',
-        'UPSTASH_REDIS_REST_URL',
-        'UPSTASH_REDIS_REST_TOKEN',
+        'KV_REST_API_URL',
+        'KV_REST_API_TOKEN',
         'HONEYHIVE_API_KEY',
         'HONEYHIVE_PROJECT',
       ];
