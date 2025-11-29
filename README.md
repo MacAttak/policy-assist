@@ -133,6 +133,7 @@ Open [http://localhost:3000](http://localhost:3000)
 | `KV_REST_API_TOKEN`                 | Vercel KV token                                |
 | `HONEYHIVE_API_KEY`                 | HoneyHive observability key                    |
 | `HONEYHIVE_PROJECT`                 | HoneyHive project name                         |
+| `HONEYHIVE_ENABLED`                 | Set to `false` to disable HoneyHive exporter   |
 
 ## Policy Extraction
 
