@@ -82,15 +82,15 @@ Responses include clickable citations linking to official policy documents:
 
 ## Tech Stack
 
-| Layer         | Technology                              |
-| ------------- | --------------------------------------- |
-| Framework     | Next.js 16 (App Router, Turbopack)      |
+| Layer         | Technology                               |
+| ------------- | ---------------------------------------- |
+| Framework     | Next.js 16 (App Router, Turbopack)       |
 | AI Agent      | OpenAI Agent SDK + GPT-5.1 + File Search |
-| Auth          | Clerk                                   |
-| Rate Limiting | Vercel KV (Redis)                       |
-| Observability | HoneyHive                               |
-| Styling       | Tailwind CSS + shadcn/ui                |
-| Deployment    | Vercel                                  |
+| Auth          | Clerk                                    |
+| Rate Limiting | Vercel KV (Redis)                        |
+| Observability | HoneyHive                                |
+| Styling       | Tailwind CSS + shadcn/ui                 |
+| Deployment    | Vercel                                   |
 
 ## Quick Start
 
@@ -122,17 +122,17 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ## Environment Variables
 
-| Variable                            | Description                        |
-| ----------------------------------- | ---------------------------------- |
-| `OPENAI_API_KEY`                    | OpenAI API key                     |
-| `OPENAI_VECTOR_STORE_ID`            | Vector Store with policy documents |
+| Variable                            | Description                                    |
+| ----------------------------------- | ---------------------------------------------- |
+| `OPENAI_API_KEY`                    | OpenAI API key                                 |
+| `OPENAI_VECTOR_STORE_ID`            | Vector Store with policy documents             |
 | `FORCE_MODEL`                       | Set to `fast` to use GPT-5 Nano (testing only) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                   |
-| `CLERK_SECRET_KEY`                  | Clerk secret key                   |
-| `KV_REST_API_URL`                   | Vercel KV URL                      |
-| `KV_REST_API_TOKEN`                 | Vercel KV token                    |
-| `HONEYHIVE_API_KEY`                 | HoneyHive observability key        |
-| `HONEYHIVE_PROJECT`                 | HoneyHive project name             |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                               |
+| `CLERK_SECRET_KEY`                  | Clerk secret key                               |
+| `KV_REST_API_URL`                   | Vercel KV URL                                  |
+| `KV_REST_API_TOKEN`                 | Vercel KV token                                |
+| `HONEYHIVE_API_KEY`                 | HoneyHive observability key                    |
+| `HONEYHIVE_PROJECT`                 | HoneyHive project name                         |
 
 ## Policy Extraction
 
