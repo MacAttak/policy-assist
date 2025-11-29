@@ -116,7 +116,14 @@ export function selectModel(options: CreatePolicyAgentOptions = {}): {
 export function createPolicyAgent(
   options: CreatePolicyAgentOptions = {}
 ): Agent {
-  const fileSearch = fileSearchTool([VECTOR_STORE_ID]);
+  // Configure file_search with limits to prevent timeouts on complex queries
+  // Without limits, broad queries like "child protection" can pull 30-50+ documents
+  const fileSearch = fileSearchTool([VECTOR_STORE_ID], {
+    maxNumResults: 5, // Limit to top 5 most relevant documents
+    rankingOptions: {
+      score_threshold: 0.5, // Only include docs with 50%+ relevance
+    },
+  });
   const policyTools = createPolicyTools();
 
   // Smart model selection based on query complexity
