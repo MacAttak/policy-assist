@@ -438,7 +438,9 @@ export function initHoneyHiveExporter(): HoneyHiveTracingExporter | null {
 
   // Allow disabling HoneyHive via environment variable (useful when API is returning errors)
   if (process.env.HONEYHIVE_ENABLED === 'false') {
-    honeyhiveLogger.info('HoneyHive exporter disabled via HONEYHIVE_ENABLED=false');
+    honeyhiveLogger.info(
+      'HoneyHive exporter disabled via HONEYHIVE_ENABLED=false'
+    );
     return null;
   }
 

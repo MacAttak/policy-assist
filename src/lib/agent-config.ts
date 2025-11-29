@@ -119,9 +119,9 @@ export function createPolicyAgent(
   // Configure file_search with limits to prevent timeouts on complex queries
   // Without limits, broad queries like "child protection" can pull 30-50+ documents
   const fileSearch = fileSearchTool([VECTOR_STORE_ID], {
-    maxNumResults: 10, // Limit to top 10 most relevant documents
+    maxNumResults: 5, // Limit to top 5 most relevant documents
     rankingOptions: {
-      score_threshold: 0.3, // Only include docs with 30%+ relevance
+      score_threshold: 0.5, // Only include docs with 50%+ relevance
     },
   });
   const policyTools = createPolicyTools();
