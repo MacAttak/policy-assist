@@ -68,6 +68,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@upstash/ratelimit": "^2.0.7",
     "@upstash/redis": "^1.35.6",
+    "@upstash/vector": "^1.2.2",
     "@vercel/kv": "^3.0.0",
     "@vercel/otel": "^2.1.0",
     "@vercel/speed-insights": "^1.2.0",

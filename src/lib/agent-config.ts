@@ -1,11 +1,7 @@
-import { fileSearchTool, Agent, AgentInputItem } from '@openai/agents';
+import { Agent, AgentInputItem } from '@openai/agents';
 import { createPolicyTools } from './policy-tools';
+import { policySearchTool } from './upstash-vector';
 import { policyLogger } from './logger';
-
-// Vector Store Configuration
-// Pulled from environment variable for security (managed via Vercel Dashboard)
-export const VECTOR_STORE_ID =
-  process.env.OPENAI_VECTOR_STORE_ID || 'vs_692a42eb084081918582c1380ae1cf07';
 
 // Workflow Configuration
 export const WORKFLOW_NAME = 'Policy Library Chatbot';
@@ -20,12 +16,12 @@ export const POLICY_AGENT_INSTRUCTIONS = `You are an expert assistant for NSW De
 ## WORKFLOW
 
 ### Step 1: Search for Documents
-Use file_search to retrieve relevant policy documents.
+Use search_policies to retrieve relevant policy documents. The results include structured metadata with policy URLs, codes, and titles.
 
 ### Step 2: Grade Relevance
 Use grade_documents() to check if the documents are relevant.
 - If relevance_score >= 0.5 → proceed to generate your response
-- If relevance_score < 0.5 → use transform_query() and retry file_search (max 2 retries)
+- If relevance_score < 0.5 → use transform_query() and retry search_policies (max 2 retries)
 
 ### Step 3: Generate Your Response
 Write a helpful, natural response based on the retrieved documents:
@@ -46,13 +42,10 @@ Write a helpful, natural response based on the retrieved documents:
 
 Each reference in the References section MUST include:
 1. The policy name in bold
-2. The policy code (e.g., PD-2004-0034) - EXTRACT THIS FROM THE DOCUMENT
+2. The policy code (e.g., PD-2004-0034) - available in the policyCode field from search results
 3. A brief description of what was cited
 
-Look for the policy code in each document - it's usually marked as:
-- "Policy Code: PD-XXXX-XXXX"
-- "**Policy Code:** PD-XXXX-XXXX"
-- In the document title or URL
+The search results include structured metadata with policyCode, policyUrl, and policyTitle fields - use these directly.
 
 Example format:
 **References**
@@ -133,14 +126,7 @@ export function selectModel(options: CreatePolicyAgentOptions = {}): {
 export function createPolicyAgent(
   options: CreatePolicyAgentOptions = {}
 ): Agent {
-  // Configure file_search with limits to prevent timeouts on complex queries
-  // Without limits, broad queries like "child protection" can pull 30-50+ documents
-  const fileSearch = fileSearchTool([VECTOR_STORE_ID], {
-    maxNumResults: 5, // Limit to top 5 most relevant documents
-    rankingOptions: {
-      score_threshold: 0.5, // Only include docs with 50%+ relevance
-    },
-  });
+  // Get policy tools (grade_documents, transform_query)
   const policyTools = createPolicyTools();
 
   // Smart model selection based on query complexity
@@ -157,7 +143,9 @@ export function createPolicyAgent(
     name: 'PolicyAssistant',
     instructions: POLICY_AGENT_INSTRUCTIONS,
     model,
-    tools: [fileSearch, ...policyTools],
+    // policySearchTool uses Upstash Vector with structured metadata
+    // Returns top 5 results with 0.5 score threshold by default
+    tools: [policySearchTool, ...policyTools],
     modelSettings: {
       reasoning: {
         effort: reasoning, // Adjust reasoning based on model

@@ -22,13 +22,13 @@ export const gradeDocuments = tool({
   name: 'grade_documents',
   description:
     'Grade the relevance of retrieved documents to the user query. ' +
-    'Use this AFTER file_search to assess if the retrieved content is relevant. ' +
+    'Use this AFTER search_policies to assess if the retrieved content is relevant. ' +
     'If relevance_score < 0.5, consider using transform_query and retrying retrieval.',
   parameters: z.object({
     query: z.string().describe('The original user query'),
     documents: z
       .string()
-      .describe('The retrieved document content from file_search to evaluate'),
+      .describe('The retrieved document content from search_policies to evaluate'),
   }),
   async execute({ query, documents }) {
     policyLogger.debug('Grading documents for relevance', {
@@ -36,16 +36,16 @@ export const gradeDocuments = tool({
       documentsLength: documents.length,
     });
 
-    // Check for empty or minimal content - return explicit instruction to call file_search first
+    // Check for empty or minimal content - return explicit instruction to call search_policies first
     if (!documents || documents.trim().length < 50) {
       return JSON.stringify({
         relevance_score: 0.0,
         verdict: 'no_documents',
         reasoning:
-          'No documents provided. You must call file_search FIRST to retrieve documents before grading.',
+          'No documents provided. You must call search_policies FIRST to retrieve documents before grading.',
         suggestion:
-          'Call file_search with the user query to retrieve policy documents, then call grade_documents with the results.',
-        action_required: 'file_search',
+          'Call search_policies with the user query to retrieve policy documents, then call grade_documents with the results.',
+        action_required: 'search_policies',
       });
     }
 
@@ -231,7 +231,7 @@ export const transformQuery = tool({
           : null,
       ].filter(Boolean),
       recommendation:
-        'Use this improved query with file_search to retrieve more relevant documents.',
+        'Use this improved query with search_policies to retrieve more relevant documents.',
     });
   },
 });

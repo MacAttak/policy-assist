@@ -17,8 +17,8 @@ import {
 } from './citation-utils';
 
 /**
- * Extract Policy URLs from file_search tool output
- * The vector store documents contain "**Policy URL:** https://..." lines
+ * Extract Policy URLs from search_policies tool output
+ * With Upstash Vector, the tool returns structured JSON with policyUrl, policyCode, policyTitle fields
  * Returns a map of policy code -> full URL
  */
 function extractPolicyUrls(
@@ -27,33 +27,23 @@ function extractPolicyUrls(
   const policyUrls = new Map<string, string>();
 
   try {
-    // Look for file_search output in various SDK response formats
-    const sources: string[] = [];
+    // Collect tool outputs from various SDK response formats
+    const toolOutputs: string[] = [];
 
     // Check newItems for tool outputs
     const newItems = (result.newItems || []) as Array<Record<string, unknown>>;
     for (const item of newItems) {
-      // file_search results may be in different formats
-      const output = (item.output || item.result || item.text || '') as string;
-      if (typeof output === 'string') {
-        sources.push(output);
+      // search_policies returns JSON string
+      const output = (item.output || item.result || '') as string;
+      if (typeof output === 'string' && output.includes('policyUrl')) {
+        toolOutputs.push(output);
       }
 
       // Check rawItem
       const rawItem = item.rawItem as Record<string, unknown> | undefined;
       if (rawItem?.output && typeof rawItem.output === 'string') {
-        sources.push(rawItem.output);
-      }
-
-      // Check content array
-      const content = item.content as
-        | Array<Record<string, unknown>>
-        | undefined;
-      if (content) {
-        for (const c of content) {
-          if (c.text && typeof c.text === 'string') {
-            sources.push(c.text);
-          }
+        if (rawItem.output.includes('policyUrl')) {
+          toolOutputs.push(rawItem.output);
         }
       }
     }
@@ -62,32 +52,44 @@ function extractPolicyUrls(
     const output = result.output as Array<Record<string, unknown>> | undefined;
     if (output) {
       for (const item of output) {
-        if (item.content && Array.isArray(item.content)) {
-          for (const c of item.content as Array<Record<string, unknown>>) {
-            if (c.text && typeof c.text === 'string') {
-              sources.push(c.text);
+        if (item.output && typeof item.output === 'string') {
+          if (item.output.includes('policyUrl')) {
+            toolOutputs.push(item.output);
+          }
+        }
+      }
+    }
+
+    // Parse structured JSON from search_policies tool
+    for (const toolOutput of toolOutputs) {
+      try {
+        const parsed = JSON.parse(toolOutput);
+        if (parsed.policies && Array.isArray(parsed.policies)) {
+          for (const policy of parsed.policies) {
+            if (policy.policyCode && policy.policyUrl) {
+              const normalizedCode = policy.policyCode.toLowerCase();
+              if (!policyUrls.has(normalizedCode) && isValidPolicyUrl(policy.policyUrl)) {
+                policyUrls.set(normalizedCode, policy.policyUrl);
+              }
+            }
+          }
+        }
+      } catch {
+        // Not valid JSON, try legacy regex extraction as fallback
+        const extracted = extractUrlsFromText(toolOutput);
+        for (const [code, url] of extracted) {
+          if (isValidPolicyUrl(url)) {
+            const normalizedCode = code.toLowerCase();
+            if (!policyUrls.has(normalizedCode)) {
+              policyUrls.set(normalizedCode, url);
             }
           }
         }
       }
     }
 
-    // Use shared utility to extract URLs from all sources
-    for (const source of sources) {
-      const extracted = extractUrlsFromText(source);
-      for (const [code, url] of extracted) {
-        // Validate URL before adding (catches placeholder text from LLM)
-        if (isValidPolicyUrl(url)) {
-          const normalizedCode = code.toLowerCase();
-          if (!policyUrls.has(normalizedCode)) {
-            policyUrls.set(normalizedCode, url);
-          }
-        }
-      }
-    }
-
     if (policyUrls.size > 0) {
-      policyLogger.debug('Extracted Policy URLs from file_search', {
+      policyLogger.debug('Extracted Policy URLs from search_policies', {
         count: policyUrls.size,
         codes: Array.from(policyUrls.keys()),
       });
@@ -264,7 +266,7 @@ function extractFormattedCitationsResponse(
 
 /**
  * Post-process response to ensure citations have clickable links
- * Uses extracted Policy URLs from file_search when available,
+ * Uses extracted Policy URLs from search_policies when available,
  * falls back to constructing URLs from policy codes
  */
 function ensureClickableCitations(
@@ -312,7 +314,7 @@ function ensureClickableCitations(
 
     // For each policy code, find the line in References and make it a link
     for (const [normalizedCode] of foundPolicyCodes) {
-      // Prefer URL from file_search if available, otherwise construct from code
+      // Prefer URL from search_policies if available, otherwise construct from code
       const url =
         policyUrls.get(normalizedCode) ||
         constructPolicyUrl(normalizedCode) ||
@@ -362,7 +364,7 @@ function ensureClickableCitations(
         }
         const normalizedCode =
           `pd-${year}-${code.replace(/[-–‑]/g, '-')}`.toLowerCase();
-        // Prefer URL from file_search if available, then construct from code
+        // Prefer URL from search_policies if available, then construct from code
         const url =
           policyUrls.get(normalizedCode) ||
           constructPolicyUrl(normalizedCode) ||
@@ -659,7 +661,7 @@ export async function* runPolicyAgentStream(
           hasReferences: response.includes('References'),
         });
 
-        // Ensure clickable citation links (use extracted URLs from file_search)
+        // Ensure clickable citation links (use extracted URLs from search_policies)
         response = ensureClickableCitations(
           response,
           formattedResponse,
