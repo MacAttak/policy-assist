@@ -71,17 +71,6 @@ describe('Input Validation Security', () => {
       expect(policyToolsContent).toMatch(/documents:\s*z\s*\.?\s*string\(\)/s);
     });
 
-    it('should validate response and sources in verify_grounding tool', () => {
-      const policyToolsPath = path.join(
-        process.cwd(),
-        'src/lib/policy-tools.ts'
-      );
-      const policyToolsContent = fs.readFileSync(policyToolsPath, 'utf-8');
-
-      expect(policyToolsContent).toContain('verify_grounding');
-      expect(policyToolsContent).toContain('z.string()');
-    });
-
     it('should have all required agentic RAG tools', () => {
       const policyToolsPath = path.join(
         process.cwd(),
@@ -89,10 +78,9 @@ describe('Input Validation Security', () => {
       );
       const policyToolsContent = fs.readFileSync(policyToolsPath, 'utf-8');
 
+      // Core Corrective RAG tools
       expect(policyToolsContent).toContain('grade_documents');
       expect(policyToolsContent).toContain('transform_query');
-      expect(policyToolsContent).toContain('verify_grounding');
-      expect(policyToolsContent).toContain('format_citations');
     });
   });
 

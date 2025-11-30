@@ -91,26 +91,6 @@ export function formatPolicyDisplayName(name: string): string {
 }
 
 /**
- * Citation data structure
- */
-export interface CitationData {
-  number: number;
-  policyName: string;
-  policyCode?: string;
-  policyUrl?: string;
-  relevantSection?: string;
-}
-
-/**
- * Result of the citation formatting operation
- */
-export interface FormattedResult {
-  formattedResponse: string;
-  citationCount: number;
-  hasValidLinks: boolean;
-}
-
-/**
  * Extract policy URLs from response text using regex patterns
  * Handles URLs embedded in search_policies results or markdown links
  *
@@ -148,95 +128,6 @@ export function extractUrlsFromText(text: string): Map<string, string> {
   }
 
   return urlMap;
-}
-
-/**
- * Format citations with proper links
- * Takes a response with inline citations [1], [2] and citation metadata,
- * returns formatted response with proper markdown links in References section
- *
- * @param response - The raw response text with inline citations [1], [2], etc.
- * @param citations - Citation metadata from the agent
- * @returns Formatted response with clickable markdown links
- */
-export function formatCitationsWithLinks(
-  response: string,
-  citations: CitationData[]
-): FormattedResult {
-  // Handle empty citations case
-  if (!citations || citations.length === 0) {
-    // Check if response already has properly formatted links
-    // ReDoS-safe: Use bounded repetition {1,500} to prevent catastrophic backtracking
-    const existingLinks =
-      response.match(
-        /\[[^\]]{1,500}\]\(https:\/\/(?:policies\.)?education\.nsw\.gov\.au[^)]{1,200}\)/g
-      ) || [];
-
-    return {
-      formattedResponse: response,
-      citationCount: 0,
-      hasValidLinks: existingLinks.length > 0,
-    };
-  }
-
-  // Extract any existing URLs from the response (from search_policies results)
-  const existingUrls = extractUrlsFromText(response);
-
-  // Build markdown reference links
-  const references = citations.map((c) => {
-    // Priority: explicit valid URL > extracted URL > constructed URL
-    // IMPORTANT: Validate URL before using - Generator may output placeholder text
-    let url = isValidPolicyUrl(c.policyUrl) ? c.policyUrl : undefined;
-
-    // Try to extract policy code from policyCode or policyName for fallback
-    const policyCode =
-      c.policyCode || extractPolicyCodeFromName(c.policyName || '');
-
-    if (!url && policyCode) {
-      // Try to find from existing URLs in response
-      const normalizedCode = policyCode.toUpperCase().replace(/\s/g, '-');
-      url = existingUrls.get(normalizedCode);
-    }
-
-    if (!url && policyCode) {
-      // Construct from policy code
-      url = constructPolicyUrl(policyCode);
-    }
-
-    // Clean up the display name
-    const displayName = formatPolicyDisplayName(c.policyName);
-
-    if (url) {
-      return `${c.number}. [${displayName}](${url})`;
-    }
-    return `${c.number}. ${displayName}`;
-  });
-
-  // Count valid links
-  const validLinkCount = references.filter((r) => r.includes('](http')).length;
-
-  // Check if response already has a References section
-  const hasReferences = /##?\s*References/i.test(response);
-
-  // Build the final formatted response
-  let formattedResponse: string;
-
-  if (hasReferences) {
-    // Replace existing References section with properly formatted one
-    formattedResponse = response.replace(
-      /##?\s*References[\s\S]*$/i,
-      `## References\n\n${references.join('\n\n')}\n\n*For the most current information, please consult the [NSW Department of Education Policy Library](https://education.nsw.gov.au/policy-library) directly.*`
-    );
-  } else {
-    // Append new References section
-    formattedResponse = `${response.trim()}\n\n## References\n\n${references.join('\n\n')}\n\n*For the most current information, please consult the [NSW Department of Education Policy Library](https://education.nsw.gov.au/policy-library) directly.*`;
-  }
-
-  return {
-    formattedResponse,
-    citationCount: citations.length,
-    hasValidLinks: validLinkCount === citations.length,
-  };
 }
 
 /**

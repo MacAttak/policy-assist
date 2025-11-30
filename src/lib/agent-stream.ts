@@ -9,9 +9,7 @@ import { startSession, updateSession } from './honeyhive-client';
 import { honeyhiveLogger, policyLogger } from './logger';
 import {
   isValidPolicyUrl,
-  extractPolicyCodeFromName,
   constructPolicyUrl,
-  formatPolicyDisplayName,
   extractUrlsFromText,
   ensurePolicyLinks,
 } from './citation-utils';
@@ -105,192 +103,17 @@ function extractPolicyUrls(
 }
 
 /**
- * Extract formatted_response from format_citations tool output if present
- * The format_citations tool returns JSON with a formatted_response field containing
- * properly formatted markdown with clickable links
- */
-function extractFormattedCitationsResponse(
-  result: Record<string, unknown>
-): string | null {
-  try {
-    // Check newItems for tool call results
-    const newItems = (result.newItems || []) as Array<Record<string, unknown>>;
-
-    for (const item of newItems) {
-      // Look for function call results (various formats the SDK might use)
-      if (
-        item.type === 'function_call_output' ||
-        item.type === 'tool_result' ||
-        item.type === 'function_call_result'
-      ) {
-        const output = (item.output || item.result || '') as string;
-        const name = (item.name || item.callId || '') as string;
-
-        // Check if this is format_citations output
-        if (
-          name.includes('format_citations') ||
-          output.includes('formatted_response')
-        ) {
-          try {
-            const parsed = JSON.parse(output);
-            if (parsed.formatted_response) {
-              policyLogger.debug(
-                'Extracted formatted_response from tool output'
-              );
-              return parsed.formatted_response as string;
-            }
-          } catch {
-            // Not JSON, continue
-          }
-        }
-      }
-
-      // Also check rawItem structure from SDK
-      const rawItem = item.rawItem as Record<string, unknown> | undefined;
-      if (rawItem) {
-        // Check rawItem.output directly
-        const rawOutput = rawItem.output as
-          | string
-          | Record<string, unknown>
-          | undefined;
-        if (
-          typeof rawOutput === 'string' &&
-          rawOutput.includes('formatted_response')
-        ) {
-          try {
-            const parsed = JSON.parse(rawOutput);
-            if (parsed.formatted_response) {
-              policyLogger.debug(
-                'Extracted formatted_response from rawItem.output'
-              );
-              return parsed.formatted_response as string;
-            }
-          } catch {
-            // Not JSON, continue
-          }
-        }
-
-        // Check if rawOutput is already an object
-        if (
-          typeof rawOutput === 'object' &&
-          rawOutput &&
-          'formatted_response' in rawOutput
-        ) {
-          policyLogger.debug(
-            'Extracted formatted_response from rawItem object'
-          );
-          return (rawOutput as Record<string, unknown>)
-            .formatted_response as string;
-        }
-
-        // Check nested text field
-        if (rawOutput && typeof rawOutput === 'object' && 'text' in rawOutput) {
-          const text = (rawOutput as Record<string, unknown>).text as string;
-          if (text && text.includes('formatted_response')) {
-            try {
-              const parsed = JSON.parse(text);
-              if (parsed.formatted_response) {
-                policyLogger.debug(
-                  'Extracted formatted_response from rawItem.output.text'
-                );
-                return parsed.formatted_response as string;
-              }
-            } catch {
-              // Not JSON, continue
-            }
-          }
-        }
-      }
-
-      // Check content array for function_call_result items
-      const content = item.content as
-        | Array<Record<string, unknown>>
-        | undefined;
-      if (content) {
-        for (const contentItem of content) {
-          if (
-            contentItem.type === 'tool_result' ||
-            contentItem.type === 'function_call_result'
-          ) {
-            const output = (contentItem.output ||
-              contentItem.result ||
-              contentItem.text ||
-              '') as string;
-            if (output.includes('formatted_response')) {
-              try {
-                const parsed = JSON.parse(output);
-                if (parsed.formatted_response) {
-                  policyLogger.debug(
-                    'Extracted formatted_response from content item'
-                  );
-                  return parsed.formatted_response as string;
-                }
-              } catch {
-                // Not JSON, continue
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // Also check output array if present (OpenAI response structure)
-    const output = result.output as Array<Record<string, unknown>> | undefined;
-    if (output) {
-      for (const item of output) {
-        // Check for message output that might contain the formatted response
-        if (item.type === 'message' || item.type === 'text') {
-          const text = (item.text || item.content || '') as string;
-          // If text contains proper markdown links, prefer it
-          if (text.includes('](https://education.nsw.gov.au/policy-library')) {
-            policyLogger.debug('Found formatted response with markdown links');
-            return text;
-          }
-        }
-      }
-    }
-
-    // Check finalOutput if it contains markdown links (last resort)
-    const finalOutput = result.finalOutput as string | undefined;
-    if (
-      finalOutput &&
-      finalOutput.includes('](https://education.nsw.gov.au/policy-library')
-    ) {
-      policyLogger.debug('finalOutput already contains markdown links');
-      return finalOutput;
-    }
-
-    return null;
-  } catch (error) {
-    policyLogger.debug('Error extracting formatted citations', { error });
-    return null;
-  }
-}
-
-/**
  * Post-process response to ensure citations have clickable links
  * Uses extracted Policy URLs from search_policies when available,
  * falls back to constructing URLs from policy codes
  */
 function ensureClickableCitations(
   response: string,
-  formattedResponse: string | null,
   policyUrls: Map<string, string> = new Map()
 ): string {
   // If response already has clickable links, return as-is
   if (response.includes('](https://education.nsw.gov.au/policy-library')) {
     return response;
-  }
-
-  // If we have a formatted response with links, use it
-  if (
-    formattedResponse &&
-    formattedResponse.includes('](https://education.nsw.gov.au/policy-library')
-  ) {
-    policyLogger.debug(
-      'Replacing response with formatted version containing links'
-    );
-    return formattedResponse;
   }
 
   // If response has a References section without links, try to add them
@@ -403,15 +226,10 @@ async function executeAgentRun(
   };
   const fullHistory = [...conversationHistory, newUserItem];
 
-  // Smart model selection based on query complexity
-  const modelSelection = selectModel({
-    query: userMessage,
-    conversationLength: conversationHistory.length,
-  });
+  const modelSelection = selectModel();
 
   policyLogger.info('Model selected', {
     model: modelSelection.model,
-    isSmartModel: modelSelection.isSmartModel,
     conversationLength: conversationHistory.length,
   });
 
@@ -423,7 +241,6 @@ async function executeAgentRun(
   const conversationId = `${Date.now()}`;
   const runnerConfig = createRunnerConfig(conversationId, {
     model: modelSelection.model,
-    isSmartModel: modelSelection.isSmartModel,
   });
   const runner = new Runner(runnerConfig);
   // Set maxTurns: 25 as safety net (default is 10, our workflow needs 8+ turns)
@@ -567,19 +384,16 @@ export async function* runPolicyAgentStream(
                 ),
               ];
 
-              // Try to extract formatted_response with clickable links from tool outputs
+              // Extract Policy URLs from search_policies tool output
               const resultData = { newItems: eventData.newItems } as Record<
                 string,
                 unknown
               >;
-              const formattedResponse =
-                extractFormattedCitationsResponse(resultData);
               const policyUrls = extractPolicyUrls(resultData);
 
               // Ensure the response has clickable citation links
               accumulatedContent = ensureClickableCitations(
                 accumulatedContent,
-                formattedResponse,
                 policyUrls
               );
             }
@@ -619,8 +433,7 @@ export async function* runPolicyAgentStream(
         // Fallback: simulate streaming by chunking the response intelligently
         const resultObj = result as unknown as Record<string, unknown>;
 
-        // Extract formatted_response and Policy URLs from tool outputs
-        const formattedResponse = extractFormattedCitationsResponse(resultObj);
+        // Extract Policy URLs from search_policies tool outputs
         const policyUrls = extractPolicyUrls(resultObj);
 
         // Extract response text - try multiple possible locations in the result
@@ -665,14 +478,10 @@ export async function* runPolicyAgentStream(
         });
 
         // Ensure clickable citation links (use extracted URLs from search_policies)
-        response = ensureClickableCitations(
-          response,
-          formattedResponse,
-          policyUrls
-        );
+        response = ensureClickableCitations(response, policyUrls);
         policyLogger.debug('Citations processed', {
           hasLinks: response.includes('](https://education.nsw.gov.au'),
-          urlsFromFileSearch: policyUrls.size,
+          urlsFromUpstash: policyUrls.size,
         });
 
         // Chunk by words for natural reading speed

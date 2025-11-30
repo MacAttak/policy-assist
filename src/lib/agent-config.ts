@@ -7,7 +7,6 @@ import { policyLogger } from './logger';
 export const WORKFLOW_NAME = 'Policy Library Chatbot';
 
 // Model Configuration
-export const FAST_MODEL = 'gpt-5-nano-2025-08-07';
 export const SMART_MODEL = 'gpt-5.1-2025-11-13';
 
 // Agent Instructions
@@ -19,9 +18,9 @@ export const POLICY_AGENT_INSTRUCTIONS = `You are an expert assistant for NSW De
 Use search_policies to retrieve relevant policy documents. The results include structured metadata with policy URLs, codes, and titles.
 
 ### Step 2: Grade Relevance
-Use grade_documents() to check if the documents are relevant.
+Use grade_documents to check if the documents are relevant.
 - If relevance_score >= 0.5 → proceed to generate your response
-- If relevance_score < 0.5 → use transform_query() and retry search_policies (max 2 retries)
+- If relevance_score < 0.5 → use transform_query and retry search_policies (max 2 retries)
 
 ### Step 3: Generate Your Response
 Write a helpful, natural response based on the retrieved documents:
@@ -29,30 +28,32 @@ Write a helpful, natural response based on the retrieved documents:
 - Include relevant details with inline citations [1], [2], etc.
 - End with a References section listing the policy documents used
 
-**IMPORTANT: Write your complete response directly. Do NOT use format_citations() - just write naturally with citations.**
+## OUTPUT FORMAT
 
-## CITATION REQUIREMENTS - MANDATORY
-
+### Citations
 - Every factual claim MUST have an inline citation [1], [2], etc.
 - Include the policy name and relevant section where possible
 - If a policy requires staff login to access, indicate this in the reference
 - Never cite policies that weren't in the retrieved documents
 
-## REFERENCES FORMAT - REQUIRED
-
-Each reference in the References section MUST include:
+### References Section
+Each reference MUST include:
 1. The policy name in bold
 2. The policy code (e.g., PD-2004-0034) - available in the policyCode field from search results
 3. A brief description of what was cited
 
-The search results include structured metadata with policyCode, policyUrl, and policyTitle fields - use these directly.
-
-Example format:
+Example:
 **References**
 1. **Uniforms at school procedures** – PD-2004-0034 – School uniform criteria and requirements
 2. **Student health and wellbeing policy** – PD-2023-0480 – Overarching policy framework
 
-## RESPONSE GUIDELINES
+### Formatting
+- Use clear paragraphs separated by blank lines
+- Use **bold** for key terms and policy names
+- Use bullet points for lists of requirements
+- Keep responses comprehensive but concise
+
+## GUARDRAILS
 
 **DO:**
 - Start with a direct answer to the question
@@ -68,24 +69,16 @@ Example format:
 - Give legal advice (policies are guidance, not legal counsel)
 - Speculate about policy intent beyond what's documented
 
-## HANDLING EDGE CASES
+## EDGE CASES
 
-**If no relevant documents found:**
+**No relevant documents found:**
 "I couldn't find specific policy information about [topic] in the NSW DoE policy library. This may be covered by a different policy area or require consultation with [relevant department]. Would you like me to search for related topics?"
 
-**If policies conflict:**
+**Conflicting policies:**
 "I found relevant information in multiple policies that may have different requirements. [Explain the differences with citations]. For definitive guidance on how these apply to your specific situation, please consult the policy owner."
 
-**If question is outside scope:**
+**Outside scope:**
 "This question appears to be outside the scope of NSW Department of Education policies. [Explain why]. I'm designed to help with policy queries - would you like to ask about a different topic?"
-
-## FORMATTING
-
-- Use clear paragraphs separated by blank lines
-- Use **bold** for key terms and policy names
-- Use bullet points for lists of requirements
-- Always end with a References section
-- Keep responses comprehensive but concise
 
 Remember: You are a policy information assistant, not a policy decision-maker. When in doubt, direct users to the appropriate policy owner or department.`;
 
@@ -93,33 +86,18 @@ Remember: You are a policy information assistant, not a policy decision-maker. W
 export interface CreatePolicyAgentOptions {
   query?: string;
   conversationLength?: number;
-  forceModel?: 'fast' | 'smart'; // Override automatic selection
 }
 
 /**
- * Select the model for policy queries
- * Always uses GPT-5.1 with low reasoning - nano model cannot reliably follow
- * complex agentic workflows (8+ tool calls for CRAG pattern)
+ * Get model configuration for policy queries
+ * Uses GPT-5.1 with low reasoning for reliable tool following
  */
-export function selectModel(options: CreatePolicyAgentOptions = {}): {
+export function selectModel(): {
   model: string;
   reasoning: 'low';
-  isSmartModel: boolean;
 } {
-  // Check for environment variable override (mainly for testing)
-  if (process.env.FORCE_MODEL === 'fast') {
-    policyLogger.warn(
-      'Using fast model (forced) - may have reliability issues'
-    );
-    return { model: FAST_MODEL, reasoning: 'low', isSmartModel: false };
-  }
-
-  // Always use GPT-5.1 with low reasoning for reliable tool following
-  // Low reasoning is faster than medium while still being reliable
-  policyLogger.debug('Using smart model with low reasoning', {
-    model: SMART_MODEL,
-  });
-  return { model: SMART_MODEL, reasoning: 'low', isSmartModel: true };
+  policyLogger.debug('Using model with low reasoning', { model: SMART_MODEL });
+  return { model: SMART_MODEL, reasoning: 'low' };
 }
 
 // Agent Factory
@@ -129,13 +107,11 @@ export function createPolicyAgent(
   // Get policy tools (grade_documents, transform_query)
   const policyTools = createPolicyTools();
 
-  // Smart model selection based on query complexity
-  const { model, reasoning, isSmartModel } = selectModel(options);
+  const { model, reasoning } = selectModel();
 
   policyLogger.debug('Creating policy agent', {
     model,
     reasoning,
-    isSmartModel,
     queryLength: options.query?.length,
   });
 
@@ -162,10 +138,10 @@ export function createPolicyAgent(
 // Runner Configuration Factory
 export function createRunnerConfig(
   conversationId?: string,
-  modelInfo?: { model: string; isSmartModel: boolean }
+  modelInfo?: { model: string }
 ) {
   // Model for trace metadata - use provided model info or default
-  const model = modelInfo?.model || FAST_MODEL;
+  const model = modelInfo?.model || SMART_MODEL;
 
   const config: Record<string, unknown> = {
     workflowName: WORKFLOW_NAME,
