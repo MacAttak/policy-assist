@@ -7,6 +7,14 @@ import {
 import { getHoneyHiveExporter } from './honeyhive-exporter';
 import { startSession, updateSession } from './honeyhive-client';
 import { honeyhiveLogger, policyLogger } from './logger';
+import {
+  isValidPolicyUrl,
+  extractPolicyCodeFromName,
+  constructPolicyUrl,
+  formatPolicyDisplayName,
+  extractUrlsFromText,
+  ensurePolicyLinks,
+} from './citation-utils';
 
 /**
  * Extract Policy URLs from file_search tool output
@@ -64,21 +72,15 @@ function extractPolicyUrls(
       }
     }
 
-    // Extract Policy URLs from all sources
-    // Format: **Policy URL:** https://education.nsw.gov.au/policy-library/policies/pd-XXXX-XXXX
-    const urlPattern =
-      /\*\*Policy URL:\*\*\s*(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\s\n]+)/gi;
-
+    // Use shared utility to extract URLs from all sources
     for (const source of sources) {
-      let match;
-      while ((match = urlPattern.exec(source)) !== null) {
-        const url = match[1].trim();
-        // Extract policy code from URL
-        const codeMatch = url.match(/pd-\d{4}-\d{4}(-\d+)?/i);
-        if (codeMatch) {
-          const code = codeMatch[0].toLowerCase();
-          if (!policyUrls.has(code)) {
-            policyUrls.set(code, url);
+      const extracted = extractUrlsFromText(source);
+      for (const [code, url] of extracted) {
+        // Validate URL before adding (catches placeholder text from LLM)
+        if (isValidPolicyUrl(url)) {
+          const normalizedCode = code.toLowerCase();
+          if (!policyUrls.has(normalizedCode)) {
+            policyUrls.set(normalizedCode, url);
           }
         }
       }
@@ -313,6 +315,7 @@ function ensureClickableCitations(
       // Prefer URL from file_search if available, otherwise construct from code
       const url =
         policyUrls.get(normalizedCode) ||
+        constructPolicyUrl(normalizedCode) ||
         `https://education.nsw.gov.au/policy-library/policies/${normalizedCode}`;
 
       // Pattern: "Policy Name – PD-XXXX-XXXX" or "Policy Name - PD-XXXX-XXXX" with optional suffix
@@ -359,9 +362,10 @@ function ensureClickableCitations(
         }
         const normalizedCode =
           `pd-${year}-${code.replace(/[-–‑]/g, '-')}`.toLowerCase();
-        // Prefer URL from file_search if available
+        // Prefer URL from file_search if available, then construct from code
         const url =
           policyUrls.get(normalizedCode) ||
+          constructPolicyUrl(normalizedCode) ||
           `https://education.nsw.gov.au/policy-library/policies/${normalizedCode}`;
         linksAdded++;
         return `[${match}](${url})`;
