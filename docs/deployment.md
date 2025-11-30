@@ -37,17 +37,17 @@ Project Settings → Environment Variables
 
 #### 1. OpenAI Configuration
 
-| Variable                 | Production | Preview | Description                             |
-| ------------------------ | ---------- | ------- | --------------------------------------- |
-| `OPENAI_API_KEY`         | ✓          | ✓       | OpenAI API key from platform.openai.com |
-| `OPENAI_PROJECT_ID`      | ✓          | ✓       | Optional: OpenAI project ID             |
-| `OPENAI_VECTOR_STORE_ID` | ✓          | ✓       | Vector Store with 208 NSW DoE policies  |
-| `PRODUCTION_MODEL`       | ✓          | ✗       | Optional: Override default `gpt-4.1`    |
+| Variable                    | Production | Preview | Description                             |
+| --------------------------- | ---------- | ------- | --------------------------------------- |
+| `OPENAI_API_KEY`            | ✓          | ✓       | OpenAI API key from platform.openai.com |
+| `OPENAI_PROJECT_ID`         | ✓          | ✓       | Optional: OpenAI project ID             |
+| `UPSTASH_VECTOR_REST_URL`   | ✓          | ✓       | Upstash Vector Store REST URL           |
+| `UPSTASH_VECTOR_REST_TOKEN` | ✓          | ✓       | Upstash Vector Store REST token         |
 
 **Notes:**
 
-- `OPENAI_VECTOR_STORE_ID` contains the indexed NSW DoE policies
-- `PRODUCTION_MODEL` defaults to `gpt-4.1` if not set
+- Policy documents are indexed in Upstash Vector with 'production' and 'preview' namespaces
+- Model configuration is managed in code (see `src/lib/agent-config.ts`)
 
 #### 2. Clerk Authentication
 

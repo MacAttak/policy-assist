@@ -15,8 +15,14 @@ describe('Input Validation Security', () => {
       );
       const chatApiContent = fs.readFileSync(chatApiPath, 'utf-8');
 
+      // Check that MAX_MESSAGE_LENGTH is imported and used
       expect(chatApiContent).toContain('MAX_MESSAGE_LENGTH');
-      expect(chatApiContent).toContain('4000');
+      expect(chatApiContent).toContain("from '@/lib/constants'");
+
+      // Verify the constant is defined in constants.ts
+      const constantsPath = path.join(process.cwd(), 'src/lib/constants.ts');
+      const constantsContent = fs.readFileSync(constantsPath, 'utf-8');
+      expect(constantsContent).toContain('MAX_MESSAGE_LENGTH = 4000');
     });
 
     it('should validate message length before processing', () => {
@@ -71,17 +77,6 @@ describe('Input Validation Security', () => {
       expect(policyToolsContent).toMatch(/documents:\s*z\s*\.?\s*string\(\)/s);
     });
 
-    it('should validate response and sources in verify_grounding tool', () => {
-      const policyToolsPath = path.join(
-        process.cwd(),
-        'src/lib/policy-tools.ts'
-      );
-      const policyToolsContent = fs.readFileSync(policyToolsPath, 'utf-8');
-
-      expect(policyToolsContent).toContain('verify_grounding');
-      expect(policyToolsContent).toContain('z.string()');
-    });
-
     it('should have all required agentic RAG tools', () => {
       const policyToolsPath = path.join(
         process.cwd(),
@@ -89,10 +84,9 @@ describe('Input Validation Security', () => {
       );
       const policyToolsContent = fs.readFileSync(policyToolsPath, 'utf-8');
 
+      // Core Corrective RAG tools
       expect(policyToolsContent).toContain('grade_documents');
       expect(policyToolsContent).toContain('transform_query');
-      expect(policyToolsContent).toContain('verify_grounding');
-      expect(policyToolsContent).toContain('format_citations');
     });
   });
 

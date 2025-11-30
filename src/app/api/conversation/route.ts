@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { getConversation } from '@/lib/conversation';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { apiLogger } from '@/lib/logger';
 
 export async function GET() {
   try {
@@ -27,7 +28,7 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error('Conversation API error:', error);
+    apiLogger.error('Conversation API error', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

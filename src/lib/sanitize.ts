@@ -27,8 +27,10 @@ const SENSITIVE_FIELDS = [
  *
  * @param data - The data object to sanitize
  * @returns Sanitized copy of the data with sensitive fields redacted
+ *
+ * Note: Uses generic type T to preserve input structure for callers.
  */
-export function sanitizeLogData(data: any): any {
+export function sanitizeLogData<T>(data: T): T {
   if (data === null || data === undefined) {
     return data;
   }
@@ -39,14 +41,15 @@ export function sanitizeLogData(data: any): any {
 
   // Handle arrays
   if (Array.isArray(data)) {
-    return data.map((item) => sanitizeLogData(item));
+    return data.map((item) => sanitizeLogData(item)) as T;
   }
 
   // Handle objects
-  const sanitized: Record<string, any> = {};
+  const sanitized: Record<string, unknown> = {};
+  const dataRecord = data as Record<string, unknown>;
 
-  for (const key in data) {
-    if (!Object.prototype.hasOwnProperty.call(data, key)) {
+  for (const key in dataRecord) {
+    if (!Object.prototype.hasOwnProperty.call(dataRecord, key)) {
       continue;
     }
 
@@ -59,13 +62,16 @@ export function sanitizeLogData(data: any): any {
 
     if (isSensitive) {
       sanitized[key] = '***REDACTED***';
-    } else if (typeof data[key] === 'object' && data[key] !== null) {
+    } else if (
+      typeof dataRecord[key] === 'object' &&
+      dataRecord[key] !== null
+    ) {
       // Recursively sanitize nested objects
-      sanitized[key] = sanitizeLogData(data[key]);
+      sanitized[key] = sanitizeLogData(dataRecord[key]);
     } else {
-      sanitized[key] = data[key];
+      sanitized[key] = dataRecord[key];
     }
   }
 
-  return sanitized;
+  return sanitized as T;
 }
