@@ -115,6 +115,21 @@ interface HoneyHiveEvent {
 }
 
 /**
+ * Convert a span ID (e.g., "span_abc123def456") to a valid UUID format
+ * HoneyHive API requires event_id to be a UUID
+ */
+function spanIdToUUID(spanId: string): string {
+  // Remove the "span_" prefix if present
+  const hexPart = spanId.replace(/^span_/, '');
+
+  // Pad or truncate to 32 hex characters (128 bits for UUID)
+  const padded = hexPart.padEnd(32, '0').slice(0, 32);
+
+  // Format as UUID: 8-4-4-4-12
+  return `${padded.slice(0, 8)}-${padded.slice(8, 12)}-${padded.slice(12, 16)}-${padded.slice(16, 20)}-${padded.slice(20, 32)}`;
+}
+
+/**
  * Custom exporter that forwards @openai/agents traces to HoneyHive
  */
 export class HoneyHiveTracingExporter implements TracingExporter {
@@ -213,6 +228,13 @@ export class HoneyHiveTracingExporter implements TracingExporter {
           : Date.now();
         const duration = endTime - startTime;
 
+        // Convert span IDs to UUIDs (HoneyHive requires UUID format for event_id)
+        const eventId = spanIdToUUID(span.spanId);
+        // parent_id: use session_id (already UUID) or convert span parent ID
+        const parentId = span.parentId
+          ? spanIdToUUID(span.parentId)
+          : this.sessionId;
+
         // Build event object - ensure all required fields have valid values
         const event: HoneyHiveEvent = {
           project: this.project,
@@ -220,9 +242,9 @@ export class HoneyHiveTracingExporter implements TracingExporter {
             process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
           event_name: eventData.name || spanData.type,
           event_type: eventType,
-          event_id: span.spanId,
+          event_id: eventId,
           session_id: this.sessionId,
-          parent_id: span.parentId || this.sessionId,
+          parent_id: parentId,
           config: eventData.config || {},
           inputs: eventData.inputs || {},
           start_time: startTime,
@@ -231,6 +253,7 @@ export class HoneyHiveTracingExporter implements TracingExporter {
           metadata: {
             trace_id: span.traceId,
             span_type: spanData.type,
+            original_span_id: span.spanId, // Keep original for debugging
             ...eventData.metadata,
           },
         };
