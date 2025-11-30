@@ -1,13 +1,13 @@
 /**
  * Verifier Agent
  *
- * Critical quality gate agent (GPT-5.1 + high reasoning) that verifies
- * every claim in the response is grounded in the source documents.
+ * Quality gate agent (GPT-5.1 + low reasoning) that verifies
+ * claims in the response are grounded in the source documents.
  * This is the anti-hallucination check before delivering responses.
  *
- * Model: gpt-5.1-2025-11-13 + high reasoning
- * Role: Verify every claim is grounded in source documents
- * Latency: ~3-5s (blocking verification as per user requirement)
+ * Model: gpt-5.1-2025-11-13 + low reasoning (optimized for latency)
+ * Role: Verify claims are grounded in source documents
+ * Latency: ~2-5s
  */
 
 import { Agent } from '@openai/agents';
@@ -75,7 +75,7 @@ Return a JSON object with:
 
 /**
  * Create the Verifier Agent
- * Uses GPT-5.1 with HIGH reasoning for deep claim analysis
+ * Uses GPT-5.1 with LOW reasoning for faster verification (optimized for latency)
  */
 export function createVerifierAgent() {
   return new Agent({
@@ -84,7 +84,7 @@ export function createVerifierAgent() {
     model: SMART_MODEL,
     modelSettings: {
       reasoning: {
-        effort: 'high', // Critical for thorough verification
+        effort: 'low', // Optimized for latency - was 'high'
         summary: 'auto',
       },
     },

@@ -16,6 +16,11 @@ import { createOrchestratorAgent, SMART_MODEL } from './agents';
 import { getHoneyHiveExporter } from './honeyhive-exporter';
 import { startSession, updateSession } from './honeyhive-client';
 import { honeyhiveLogger, policyLogger } from './logger';
+import {
+  ensureCitationLinks,
+  formatCitationsSync,
+  parseGeneratorOutput,
+} from './agents/citation-formatter';
 
 // Workflow Configuration
 const WORKFLOW_NAME = 'Policy Library Chatbot';
@@ -77,11 +82,11 @@ async function executeAgentRun(
   const runnerConfig = createRunnerConfig(conversationId);
   const runner = new Runner(runnerConfig);
 
-  // Set maxTurns high enough for full workflow:
-  // Retrieve + Grade + (Transform + Retrieve) x 2 + Generate + Verify + Format = ~10 turns
-  // Plus some buffer for retries = 25 turns
+  // Set maxTurns to 3 for latency optimization
+  // The orchestrator should complete within 3 turns or provide a partial response
+  // explaining that more information is needed
   const result = await runner.run(orchestratorAgent, fullHistory, {
-    maxTurns: 25,
+    maxTurns: 3,
   });
 
   return { result, fullHistory };
@@ -89,21 +94,94 @@ async function executeAgentRun(
 
 /**
  * Extract the final response text from the agent result
- * Handles various SDK response formats
+ * Handles various SDK response formats and applies citation formatting
+ *
+ * The Generator returns structured output: { response: string, citations: CitationData[] }
+ * We look for this in tool_call_output_item from the generate_response tool
  */
 function extractFinalResponse(result: Record<string, unknown>): string {
-  // Try finalOutput first (standard SDK location)
-  if (result.finalOutput && typeof result.finalOutput === 'string') {
-    return result.finalOutput;
+  // PRIORITY 1: Find Generator's structured output in tool call results
+  // The orchestrator calls generate_response which returns { response, citations }
+  const newItems = (result.newItems || []) as Array<Record<string, unknown>>;
+
+  for (const item of newItems) {
+    if (item.type === 'tool_call_output_item') {
+      const rawItem = item.rawItem as Record<string, unknown> | undefined;
+      const output = rawItem?.output || item.output;
+
+      // The output could be a string containing JSON or an object
+      let outputData: unknown = output;
+      if (typeof output === 'string') {
+        try {
+          outputData = JSON.parse(output);
+        } catch {
+          // Not JSON, continue
+        }
+      }
+
+      // Check if this looks like generator output (has text field with JSON)
+      if (
+        typeof outputData === 'object' &&
+        outputData !== null &&
+        'type' in (outputData as Record<string, unknown>) &&
+        (outputData as Record<string, unknown>).type === 'text'
+      ) {
+        const textContent = (outputData as Record<string, unknown>)
+          .text as string;
+        if (textContent) {
+          const parsed = parseGeneratorOutput(textContent);
+          if (parsed && parsed.citations.length > 0) {
+            policyLogger.debug(
+              'Found generator output in tool_call_output_item',
+              {
+                citationCount: parsed.citations.length,
+              }
+            );
+            const formatted = formatCitationsSync(
+              parsed.response,
+              parsed.citations
+            );
+            return formatted.formattedResponse;
+          }
+        }
+      }
+
+      // Also try parsing directly
+      const parsed = parseGeneratorOutput(outputData);
+      if (parsed && parsed.citations.length > 0) {
+        policyLogger.debug('Parsed generator output from tool call', {
+          citationCount: parsed.citations.length,
+        });
+        const formatted = formatCitationsSync(parsed.response, parsed.citations);
+        return formatted.formattedResponse;
+      }
+    }
   }
 
-  // Try output_text (may be present in some response formats)
-  if (typeof result.output_text === 'string') {
-    return result.output_text;
+  // PRIORITY 2: Try finalOutput
+  let rawResponse = '';
+  if (result.finalOutput) {
+    if (typeof result.finalOutput === 'string') {
+      rawResponse = result.finalOutput;
+    } else if (typeof result.finalOutput === 'object') {
+      const parsed = parseGeneratorOutput(result.finalOutput);
+      if (parsed) {
+        policyLogger.debug('Found structured generator output in finalOutput', {
+          citationCount: parsed.citations.length,
+        });
+        const formatted = formatCitationsSync(parsed.response, parsed.citations);
+        return formatted.formattedResponse;
+      }
+    }
   }
 
-  // Try extracting from output array (OpenAI response format)
-  if (Array.isArray(result.output)) {
+  // PRIORITY 3: Try output_text
+  if (!rawResponse && typeof result.output_text === 'string') {
+    rawResponse = result.output_text;
+  }
+
+  // PRIORITY 4: Try extracting from output array
+  if (!rawResponse && Array.isArray(result.output)) {
     for (const item of result.output as Array<Record<string, unknown>>) {
       if (item.type === 'message' && Array.isArray(item.content)) {
         for (const content of item.content as Array<Record<string, unknown>>) {
@@ -111,37 +189,67 @@ function extractFinalResponse(result: Record<string, unknown>): string {
             content.type === 'output_text' &&
             typeof content.text === 'string'
           ) {
-            return content.text;
+            rawResponse = content.text;
+            break;
           }
+        }
+        if (rawResponse) break;
+      }
+    }
+  }
+
+  // PRIORITY 5: Try newItems for the last message
+  if (!rawResponse) {
+    for (let i = newItems.length - 1; i >= 0; i--) {
+      const item = newItems[i];
+      if (
+        item.type === 'message' ||
+        item.type === 'message_output_item' ||
+        item.role === 'assistant'
+      ) {
+        const rawItem = item.rawItem as Record<string, unknown> | undefined;
+        const content = rawItem?.content || item.content;
+        if (typeof content === 'string') {
+          rawResponse = content;
+          break;
+        }
+        if (Array.isArray(content)) {
+          for (const c of content as Array<Record<string, unknown>>) {
+            if (c.text && typeof c.text === 'string') {
+              rawResponse = c.text;
+              break;
+            }
+          }
+          if (rawResponse) break;
         }
       }
     }
   }
 
-  // Try newItems for the last message
-  const newItems = (result.newItems || []) as Array<Record<string, unknown>>;
-  for (let i = newItems.length - 1; i >= 0; i--) {
-    const item = newItems[i];
-    if (item.type === 'message' || item.role === 'assistant') {
-      const content = item.content as
-        | string
-        | Array<Record<string, unknown>>
-        | undefined;
-      if (typeof content === 'string') {
-        return content;
-      }
-      if (Array.isArray(content)) {
-        for (const c of content) {
-          if (c.text && typeof c.text === 'string') {
-            return c.text;
-          }
-        }
-      }
-    }
+  if (!rawResponse) {
+    policyLogger.warn('Could not extract final response from result');
+    return '';
   }
 
-  policyLogger.warn('Could not extract final response from result');
-  return '';
+  // Try to parse as Generator structured output (JSON with response + citations)
+  const parsed = parseGeneratorOutput(rawResponse);
+  if (parsed && parsed.citations.length > 0) {
+    policyLogger.debug('Parsed generator structured output from raw response', {
+      citationCount: parsed.citations.length,
+    });
+    const formatted = formatCitationsSync(parsed.response, parsed.citations);
+    return formatted.formattedResponse;
+  }
+
+  // Fallback: Apply basic citation link formatting as post-processing
+  const formattedResponse = ensureCitationLinks(rawResponse);
+
+  policyLogger.debug('Citation formatting applied (fallback)', {
+    hadRawUrls: rawResponse !== formattedResponse,
+    responseLength: formattedResponse.length,
+  });
+
+  return formattedResponse;
 }
 
 export async function* runPolicyAgentStream(

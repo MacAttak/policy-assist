@@ -4,13 +4,13 @@
  * Quality-focused agent (GPT-5.1) that generates comprehensive policy
  * responses with inline citations from the retrieved documents.
  *
- * Model: gpt-5.1-2025-11-13 + medium reasoning
+ * Model: gpt-5.1-2025-11-13 + low reasoning (optimized for latency)
  * Role: Generate comprehensive response with inline citations
  * Latency: ~2-4s
  */
 
 import { Agent } from '@openai/agents';
-import { SMART_MODEL } from './constants';
+import { MINI_MODEL } from './constants';
 import { GeneratorOutputSchema } from './schemas';
 
 /**
@@ -32,50 +32,68 @@ Generate a comprehensive, accurate response to the user's query based on the pro
 ### 2. Citation Format
 - Use inline citations [1], [2], [3] for EVERY factual claim
 - Each citation must correspond to a specific policy document
-- Include the policy name and code when available
 - Multiple claims from the same document can use the same citation number
 
 ### 3. Response Structure
 - Opening: Direct answer to the question
 - Body: Detailed explanation with citations
 - Important notes: Any caveats, exceptions, or related considerations
-- The citations list will be added by a separate formatting step
 
 ## OUTPUT FORMAT
 Return a JSON object with:
 - response: The complete response text with inline citations [1], [2], etc.
 - citations: Array of citation objects with:
   - number: The citation number (1, 2, 3, etc.)
-  - policyName: Full name of the policy
-  - policyCode: Policy code if available (e.g., "PD-2023-0480")
-  - policyUrl: URL to the policy if found in the documents
+  - policyName: Full name of the policy (e.g., "Uniforms at school procedures")
+  - policyCode: Policy code (e.g., "PD-2004-0034-08")
+  - policyUrl: **REQUIRED** - The full URL from the documents
   - relevantSection: The specific section or quote being referenced
+
+## CRITICAL: EXTRACTING POLICY URLs
+
+The documents contain policy URLs marked like this:
+\`\`\`
+**Policy URL:** https://education.nsw.gov.au/policy-library/policies/pd-2004-0034-08
+\`\`\`
+
+You MUST:
+1. Find the **Policy URL:** line in each document you cite
+2. Copy the EXACT URL into the policyUrl field
+3. Every citation MUST have a policyUrl - this is REQUIRED
+
+Example citation:
+{
+  "number": 1,
+  "policyName": "Uniforms at school procedures",
+  "policyCode": "PD-2004-0034-08",
+  "policyUrl": "https://education.nsw.gov.au/policy-library/policies/pd-2004-0034-08",
+  "relevantSection": "Each school sets its own uniform..."
+}
 
 ## CRITICAL RULES
 - NEVER fabricate policy content or requirements
 - NEVER cite policies not in the provided documents
+- ALWAYS include policyUrl from the **Policy URL:** marker
 - If information is incomplete, say so explicitly
-- Direct users to policy owners for complex situations
-- Don't provide legal advice - policies are guidance, not law
 
 ## TONE
 - Professional and helpful
 - Clear and concise
-- Authoritative but not dismissive
-- Empathetic to the user's situation`;
+- Authoritative but not dismissive`;
 
 /**
  * Create the Generator Agent
- * Uses GPT-5.1 with medium reasoning for quality response generation
+ * Uses GPT-5 Mini for faster response generation (optimized for latency)
+ * Trade-off: Slightly lower quality for significantly faster responses (~10-15s savings)
  */
 export function createGeneratorAgent() {
   return new Agent({
     name: 'ResponseGenerator',
     instructions: GENERATOR_INSTRUCTIONS,
-    model: SMART_MODEL,
+    model: MINI_MODEL,
     modelSettings: {
       reasoning: {
-        effort: 'medium',
+        effort: 'low', // Optimized for latency - was 'medium'
         summary: 'auto',
       },
       text: {
