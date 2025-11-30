@@ -46,6 +46,7 @@
     "test:all": "npm run test && npm run test:e2e",
     "verify:vector-store": "tsx scripts/verify-vector-store.ts",
     "verify:honeyhive": "tsx scripts/evaluate-agent.ts",
+    "evaluate": "tsx scripts/evaluate-agent.ts",
     "load:policies": "tsx scripts/load-policy-documents.ts",
     "load:policies:test": "tsx scripts/load-policy-documents.ts --test",
     "env:pull": "vercel env pull .env.local",
