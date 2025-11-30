@@ -11,8 +11,7 @@
  * - Structured citation data support
  */
 
-const POLICY_URL_BASE =
-  'https://education.nsw.gov.au/policy-library/policies';
+const POLICY_URL_BASE = 'https://education.nsw.gov.au/policy-library/policies';
 
 /**
  * Validate that a string is a valid policy URL
@@ -114,11 +113,15 @@ export interface FormattedResult {
 /**
  * Extract policy URLs from response text using regex patterns
  * Handles URLs embedded in file_search results marked with **Policy URL:**
+ *
+ * Note: Regex patterns are designed to avoid ReDoS vulnerabilities by using
+ * bounded character classes and avoiding nested quantifiers with backtracking.
  */
 export function extractUrlsFromText(text: string): Map<string, string> {
   const urlMap = new Map<string, string>();
 
   // Pattern 1: **Policy URL:** https://...
+  // Safe: Uses [^\s\n] which is bounded and won't backtrack excessively
   const policyUrlPattern =
     /\*\*Policy URL:\*\*\s*(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\s\n]+)/gi;
   let match;
@@ -131,8 +134,11 @@ export function extractUrlsFromText(text: string): Map<string, string> {
   }
 
   // Pattern 2: Markdown links already in response
+  // ReDoS-safe: Use bounded repetition {1,500} instead of unbounded +
+  // This limits the link text to 500 chars (more than enough for policy names)
+  // and prevents catastrophic backtracking on malicious input
   const linkPattern =
-    /\[([^\]]+)\]\((https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^\)]+)\)/gi;
+    /\[([^\]]{1,500})\]\((https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/[^)]{1,200})\)/gi;
   while ((match = linkPattern.exec(text)) !== null) {
     const url = match[2].trim();
     const codeMatch = url.match(/pd-\d{4}-\d{4}(-\d+)?/i);
@@ -160,9 +166,10 @@ export function formatCitationsWithLinks(
   // Handle empty citations case
   if (!citations || citations.length === 0) {
     // Check if response already has properly formatted links
+    // ReDoS-safe: Use bounded repetition {1,500} to prevent catastrophic backtracking
     const existingLinks =
       response.match(
-        /\[[^\]]+\]\(https:\/\/(?:policies\.)?education\.nsw\.gov\.au[^\)]+\)/g
+        /\[[^\]]{1,500}\]\(https:\/\/(?:policies\.)?education\.nsw\.gov\.au[^)]{1,200}\)/g
       ) || [];
 
     return {
@@ -235,11 +242,14 @@ export function formatCitationsWithLinks(
 /**
  * Post-process any response to ensure proper citation formatting
  * Converts plain URLs to markdown links
+ *
+ * Note: Regex patterns use bounded repetition to prevent ReDoS vulnerabilities.
  */
 export function ensurePolicyLinks(response: string): string {
   // Check if response already has properly formatted links
+  // ReDoS-safe: Use bounded repetition {1,500} to prevent catastrophic backtracking
   const hasProperLinks =
-    /\[[^\]]+\]\(https:\/\/(?:policies\.)?education\.nsw\.gov\.au[^\)]+\)/.test(
+    /\[[^\]]{1,500}\]\(https:\/\/(?:policies\.)?education\.nsw\.gov\.au[^)]{1,200}\)/.test(
       response
     );
 
@@ -249,6 +259,7 @@ export function ensurePolicyLinks(response: string): string {
 
   // Try to convert plain URLs to markdown links
   // Pattern: Look for policy URLs that aren't already in markdown format
+  // Safe: Uses [^\s] which is bounded and specific domain prefix prevents backtracking
   const urlPattern =
     /(^|\s)(https:\/\/education\.nsw\.gov\.au\/policy-library\/policies\/(pd-\d{4}-\d{4}[^\s]*))/gi;
 
