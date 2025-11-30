@@ -42,6 +42,23 @@ Write a helpful, natural response based on the retrieved documents:
 - If a policy requires staff login to access, indicate this in the reference
 - Never cite policies that weren't in the retrieved documents
 
+## REFERENCES FORMAT - REQUIRED
+
+Each reference in the References section MUST include:
+1. The policy name in bold
+2. The policy code (e.g., PD-2004-0034) - EXTRACT THIS FROM THE DOCUMENT
+3. A brief description of what was cited
+
+Look for the policy code in each document - it's usually marked as:
+- "Policy Code: PD-XXXX-XXXX"
+- "**Policy Code:** PD-XXXX-XXXX"
+- In the document title or URL
+
+Example format:
+**References**
+1. **Uniforms at school procedures** – PD-2004-0034 – School uniform criteria and requirements
+2. **Student health and wellbeing policy** – PD-2023-0480 – Overarching policy framework
+
 ## RESPONSE GUIDELINES
 
 **DO:**
