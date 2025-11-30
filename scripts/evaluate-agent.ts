@@ -365,7 +365,13 @@ async function main() {
       dataset,
       function: runAgent,
       apiKey: HONEYHIVE_API_KEY,
-      evaluators: [Relevance, Grounding, Coherence, Faithfulness, CitationLinks],
+      evaluators: [
+        Relevance,
+        Grounding,
+        Coherence,
+        Faithfulness,
+        CitationLinks,
+      ],
       verbose: true, // Enable verbose logging for debugging
     });
 
@@ -384,7 +390,9 @@ async function main() {
       console.log('Stats:', JSON.stringify(result.stats, null, 2));
       console.log('');
       console.log('View detailed results in HoneyHive dashboard:');
-      console.log(`https://app.honeyhive.ai/projects/${HONEYHIVE_PROJECT}/experiments`);
+      console.log(
+        `https://app.honeyhive.ai/projects/${HONEYHIVE_PROJECT}/experiments`
+      );
     } else {
       console.log('WARNING: evaluate() returned undefined result');
       console.log('Check HoneyHive API key and project configuration');
