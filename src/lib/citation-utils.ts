@@ -13,6 +13,51 @@
 
 const POLICY_URL_BASE = 'https://education.nsw.gov.au/policy-library/policies';
 
+// ============================================================
+// DASH NORMALIZATION
+// ============================================================
+
+/**
+ * Unicode dash characters that should be normalized to ASCII hyphen
+ * - \u2013: en-dash (–)
+ * - \u2014: em-dash (—)
+ * - \u2011: non-breaking hyphen (‑)
+ */
+const UNICODE_DASHES_PATTERN = /[\u2013\u2014\u2011]/g;
+
+/**
+ * Regex character class for matching any dash type (ASCII or Unicode)
+ * Use in regex patterns when you need to match policy codes with varying dash styles
+ */
+export const DASH_CHAR_CLASS = '[-–‑—]';
+
+/**
+ * Normalize Unicode dashes to ASCII hyphen
+ * Converts en-dash (–), em-dash (—), and non-breaking hyphen (‑) to regular hyphen (-)
+ *
+ * Use this when processing user input or text that may contain copy-pasted
+ * special characters from Word docs, PDFs, or web pages.
+ */
+export function normalizeDashes(text: string): string {
+  return text.replace(UNICODE_DASHES_PATTERN, '-');
+}
+
+/**
+ * Create a regex pattern string that matches both ASCII and Unicode dashes
+ * Use this when building regex patterns that need to match policy codes
+ * regardless of dash type in the source text.
+ *
+ * @param asciiPattern - Pattern with ASCII hyphens (e.g., "PD-2023-0480")
+ * @returns Pattern with dash character class (e.g., "PD[-–‑—]2023[-–‑—]0480")
+ */
+export function createDashAgnosticPattern(asciiPattern: string): string {
+  return asciiPattern.replace(/-/g, DASH_CHAR_CLASS);
+}
+
+// ============================================================
+// URL VALIDATION
+// ============================================================
+
 /**
  * Validate that a string is a valid policy URL
  * Returns true only for https URLs to education.nsw.gov.au policy paths

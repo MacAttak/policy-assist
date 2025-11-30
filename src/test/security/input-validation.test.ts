@@ -15,8 +15,14 @@ describe('Input Validation Security', () => {
       );
       const chatApiContent = fs.readFileSync(chatApiPath, 'utf-8');
 
+      // Check that MAX_MESSAGE_LENGTH is imported and used
       expect(chatApiContent).toContain('MAX_MESSAGE_LENGTH');
-      expect(chatApiContent).toContain('4000');
+      expect(chatApiContent).toContain("from '@/lib/constants'");
+
+      // Verify the constant is defined in constants.ts
+      const constantsPath = path.join(process.cwd(), 'src/lib/constants.ts');
+      const constantsContent = fs.readFileSync(constantsPath, 'utf-8');
+      expect(constantsContent).toContain('MAX_MESSAGE_LENGTH = 4000');
     });
 
     it('should validate message length before processing', () => {

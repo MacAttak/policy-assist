@@ -12,7 +12,15 @@ import {
   constructPolicyUrl,
   extractUrlsFromText,
   ensurePolicyLinks,
+  normalizeDashes,
+  DASH_CHAR_CLASS,
 } from './citation-utils';
+import {
+  AGENT_MAX_TURNS,
+  STREAM_CHUNK_DELAY_MS,
+  STREAM_WORD_CHUNK_DELAY_MS,
+  STREAM_WORDS_PER_CHUNK,
+} from './constants';
 
 /**
  * Extract Policy URLs from search_policies tool output
@@ -121,9 +129,8 @@ function ensureClickableCitations(
     let enhancedResponse = response;
     let linksAdded = 0;
 
-    // Normalize dashes: replace en-dash (–), non-breaking hyphen (‑), and em-dash (—) with regular hyphen
-    // This makes regex matching simpler
-    const normalizedResponse = response.replace(/[\u2013\u2014\u2011]/g, '-'); // en-dash, em-dash, non-breaking hyphen → hyphen
+    // Normalize dashes for simpler regex matching
+    const normalizedResponse = normalizeDashes(response);
 
     // Extract all policy codes from normalized text
     // Pattern: PD-XXXX-XXXX or PD-XXXX-XXXX-XX (with optional suffix)
@@ -151,9 +158,9 @@ function ensureClickableCitations(
       // Match: text before the code, the code itself, and optional (description) after
       const codeForRegex = normalizedCode
         .replace('pd-', '')
-        .replace(/-/g, '[-–‑]');
+        .replace(/-/g, DASH_CHAR_CLASS);
       const linePattern = new RegExp(
-        `^([^\\n]*?)\\s*[-–‑]\\s*PD[-–‑]${codeForRegex}(\\s*\\([^)]+\\))?\\s*$`,
+        `^([^\\n]*?)\\s*${DASH_CHAR_CLASS}\\s*PD${DASH_CHAR_CLASS}${codeForRegex}(\\s*\\([^)]+\\))?\\s*$`,
         'gim'
       );
 
@@ -173,8 +180,13 @@ function ensureClickableCitations(
 
     // Fallback: Convert any remaining standalone policy codes to links
     // Handles inline mentions like "as per PD-2023-0480"
+    // Build pattern using DASH_CHAR_CLASS for consistent dash handling
+    const inlinePolicyPattern = new RegExp(
+      `(?<!\\[)(?<!\\()PD${DASH_CHAR_CLASS}(\\d{4})${DASH_CHAR_CLASS}(\\d{4}(?:${DASH_CHAR_CLASS}\\d+)?)(?!\\))`,
+      'gi'
+    );
     enhancedResponse = enhancedResponse.replace(
-      /(?<!\[)(?<!\()PD[-–‑](\d{4})[-–‑](\d{4}(?:[-–‑]\d+)?)(?!\))/gi,
+      inlinePolicyPattern,
       (match, year, code) => {
         // Skip if already part of a markdown link
         if (
@@ -189,7 +201,7 @@ function ensureClickableCitations(
           }
         }
         const normalizedCode =
-          `pd-${year}-${code.replace(/[-–‑]/g, '-')}`.toLowerCase();
+          `pd-${year}-${normalizeDashes(code)}`.toLowerCase();
         // Prefer URL from search_policies if available, then construct from code
         const url =
           policyUrls.get(normalizedCode) ||
@@ -243,8 +255,8 @@ async function executeAgentRun(
     model: modelSelection.model,
   });
   const runner = new Runner(runnerConfig);
-  // Set maxTurns: 25 as safety net (default is 10, our workflow needs 8+ turns)
-  const result = await runner.run(policyAgent, fullHistory, { maxTurns: 25 });
+  // Set maxTurns as safety net (default is 10, our Corrective RAG workflow needs 8+ turns)
+  const result = await runner.run(policyAgent, fullHistory, { maxTurns: AGENT_MAX_TURNS });
 
   return { result, fullHistory, modelSelection };
 }
@@ -356,7 +368,7 @@ export async function* runPolicyAgentStream(
                 accumulatedContent += newContent;
                 yield { type: 'content', content: newContent };
                 // Natural reading speed delay (30ms per chunk)
-                await new Promise((resolve) => setTimeout(resolve, 30));
+                await new Promise((resolve) => setTimeout(resolve, STREAM_CHUNK_DELAY_MS));
               }
             }
           } else if (event.type === 'agent_stream_event') {
@@ -371,7 +383,7 @@ export async function* runPolicyAgentStream(
               if (newContent && newContent.length > 0) {
                 accumulatedContent += newContent;
                 yield { type: 'content', content: newContent };
-                await new Promise((resolve) => setTimeout(resolve, 30));
+                await new Promise((resolve) => setTimeout(resolve, STREAM_CHUNK_DELAY_MS));
               }
             }
           } else if (event.type === 'done' || event.type === 'complete') {
@@ -487,8 +499,6 @@ export async function* runPolicyAgentStream(
         // Chunk by words for natural reading speed
         // Split by whitespace to preserve words, then chunk intelligently
         const words = response.split(/(\s+)/); // Split but keep whitespace
-        const wordsPerChunk = 4; // Stream 4 words at a time
-        const delayPerChunk = 80; // 80ms per chunk (~200-250ms per second, comfortable reading speed)
 
         let currentChunk: string[] = [];
         let chunkWordCount = 0;
@@ -507,13 +517,13 @@ export async function* runPolicyAgentStream(
           }
 
           // Yield chunk when we reach the word limit or hit punctuation
-          if (chunkWordCount >= wordsPerChunk || /[.!?]\s*$/.test(word)) {
+          if (chunkWordCount >= STREAM_WORDS_PER_CHUNK || /[.!?]\s*$/.test(word)) {
             const chunk = currentChunk.join('');
             if (chunk.trim()) {
               accumulatedContent += chunk;
               yield { type: 'content', content: chunk };
               await new Promise((resolve) =>
-                setTimeout(resolve, delayPerChunk)
+                setTimeout(resolve, STREAM_WORD_CHUNK_DELAY_MS)
               );
             }
             currentChunk = [];

@@ -1,10 +1,12 @@
 import { auth } from '@clerk/nextjs/server';
 import { NextRequest } from 'next/server';
+import { AgentInputItem } from '@openai/agents';
 import { runPolicyAgentStream } from '@/lib/agent-stream';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getConversation, addMessage } from '@/lib/conversation';
 import { trace } from '@opentelemetry/api';
 import { apiLogger } from '@/lib/logger';
+import { MAX_MESSAGE_LENGTH } from '@/lib/constants';
 
 export const runtime = 'nodejs'; // Agent SDK requires Node runtime
 export const maxDuration = 180; // 180 second timeout for complex agentic RAG processing
@@ -55,7 +57,6 @@ export async function POST(req: NextRequest) {
       }
 
       // 4. Validate message length
-      const MAX_MESSAGE_LENGTH = 4000;
       if (message.length > MAX_MESSAGE_LENGTH) {
         span.recordException(
           new Error(`Message too long: ${message.length} chars`)
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
         async start(controller) {
           try {
             let fullResponse = '';
-            let finalHistory: any[] = [];
+            let finalHistory: AgentInputItem[] = [];
 
             // Stream agent response (HoneyHive tracing is handled in agent-stream.ts via custom exporter)
             for await (const event of runPolicyAgentStream(
@@ -105,29 +106,28 @@ export async function POST(req: NextRequest) {
                 // Stream complete - use sanitized content if available
                 let finalContent = fullResponse;
 
-                if (event.type === 'done' || event.type === 'complete') {
-                  if ((event as any).content) {
-                    // Use the sanitized content from the complete event
-                    finalContent = (event as any).content;
-                  }
-                  if ((event as any).updatedHistory) {
-                    finalHistory = (event as any).updatedHistory;
-                  }
+                if (event.content) {
+                  // Use the sanitized content from the complete event
+                  finalContent = event.content;
+                }
+                if (event.updatedHistory) {
+                  finalHistory = event.updatedHistory;
                 }
 
                 // Save conversation state with sanitized content
-                const updatedHistory =
+                const updatedHistory: AgentInputItem[] =
                   finalHistory.length > 0
                     ? finalHistory
                     : [
                         ...agentHistory,
                         {
-                          role: 'user',
-                          content: [{ type: 'input_text', text: message }],
+                          role: 'user' as const,
+                          content: [{ type: 'input_text' as const, text: message }],
                         },
                         {
-                          role: 'assistant',
-                          content: [{ type: 'text', text: finalContent }],
+                          role: 'assistant' as const,
+                          status: 'completed' as const,
+                          content: [{ type: 'output_text' as const, text: finalContent }],
                         },
                       ];
 

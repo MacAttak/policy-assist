@@ -46,7 +46,7 @@ export function ChatInterface() {
           if (data.messages && Array.isArray(data.messages)) {
             // Convert stored messages to display format
             const displayMessages: Message[] = data.messages.map(
-              (msg: any) => ({
+              (msg: { role: 'user' | 'assistant'; content: string }) => ({
                 role: msg.role,
                 content: msg.content,
               })
