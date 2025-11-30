@@ -2,24 +2,25 @@
  * NSW DoE Policy Document Extraction and Vector Store Loading Script
  *
  * This script extracts policy documents from the NSW Department of Education
- * Policy Library and uploads them to an OpenAI Vector Store for RAG retrieval.
+ * Policy Library and uploads them to Upstash Vector Store for RAG retrieval.
  *
  * Usage:
- *   npm run load:policies         # Full extraction to production vector store
- *   npm run load:policies:test    # Test mode (5 policies to test vector store)
+ *   npm run load:policies                      # Full extraction to preview namespace
+ *   npm run load:policies -- --namespace=production  # Full extraction to production
+ *   npm run load:policies:test                 # Test mode (5 policies to preview)
  *
  * Features:
  *   - Ethical scraping with rate limiting (2.5s between requests)
  *   - Resumable: tracks progress in JSON file
- *   - Extracts metadata and content from HTML pages
- *   - Converts to Markdown format with Policy URL for citations
- *   - Batch uploads to OpenAI Vector Store
+ *   - Section-aware chunking for better retrieval precision
+ *   - Rich metadata including Policy URL for citations
+ *   - Batch uploads to Upstash Vector Store with namespaces
  */
 
 import { config } from 'dotenv';
 config({ path: '.env.local' });
 
-import OpenAI from 'openai';
+import { Index } from '@upstash/vector';
 import fs from 'fs';
 import path from 'path';
 
@@ -32,14 +33,16 @@ const CONFIG = {
   SITEMAP_URL: 'https://education.nsw.gov.au/sitemap-policy-library.xml',
   BASE_URL: 'https://education.nsw.gov.au',
 
-  // Vector Store IDs
-  TEST_VECTOR_STORE_ID: 'vs_692a5f0a9b708191b89c946a5a45737e',
-  PROD_VECTOR_STORE_ID: 'vs_692a42eb084081918582c1380ae1cf07',
-
   // Rate Limiting
   REQUEST_DELAY_MS: 2500,
   MAX_RETRIES: 3,
   RETRY_DELAY_MS: 5000,
+
+  // Chunking Configuration
+  TARGET_CHUNK_SIZE: 2000, // ~512 tokens in characters
+  MAX_CHUNK_SIZE: 4000, // ~1024 tokens
+  MIN_CHUNK_SIZE: 500, // ~128 tokens
+  CHUNK_OVERLAP: 300, // ~75 tokens overlap
 
   // Batch Upload
   UPLOAD_BATCH_SIZE: 100,
@@ -75,6 +78,31 @@ interface PolicyMetadata {
   implementationDate: string;
 }
 
+interface PolicyChunk {
+  id: string;
+  content: string;
+  metadata: PolicyChunkMetadata;
+}
+
+interface PolicyChunkMetadata {
+  policyCode: string;
+  policyUrl: string;
+  policyTitle: string;
+  chunkIndex: number;
+  totalChunks: number;
+  sectionTitle: string;
+  referenceNumber: string;
+  lastUpdated: string;
+  filename: string;
+  [key: string]: string | number; // Index signature for Upstash compatibility
+}
+
+interface Section {
+  title: string;
+  content: string;
+  level: number;
+}
+
 interface ProgressState {
   startedAt: string;
   lastUpdatedAt: string;
@@ -82,7 +110,24 @@ interface ProgressState {
   processedUrls: string[];
   skippedUrls: string[];
   failedUrls: Array<{ url: string; error: string; attempts: number }>;
-  uploadedFiles: string[];
+  uploadedChunks: number;
+}
+
+// ============================================================
+// UPSTASH VECTOR CLIENT
+// ============================================================
+
+function createVectorIndex(): Index {
+  const url = process.env.UPSTASH_VECTOR_REST_URL;
+  const token = process.env.UPSTASH_VECTOR_REST_TOKEN;
+
+  if (!url || !token) {
+    throw new Error(
+      'Missing UPSTASH_VECTOR_REST_URL or UPSTASH_VECTOR_REST_TOKEN environment variables'
+    );
+  }
+
+  return new Index({ url, token });
 }
 
 // ============================================================
@@ -119,6 +164,196 @@ function extractPolicyCode(url: string): string | null {
   return match ? match[0].toLowerCase() : null;
 }
 
+function parseNamespaceArg(): string {
+  const namespaceArg = process.argv.find((arg) =>
+    arg.startsWith('--namespace=')
+  );
+  return namespaceArg?.split('=')[1] || 'preview';
+}
+
+// ============================================================
+// SECTION-AWARE CHUNKING
+// ============================================================
+
+/**
+ * Split markdown content into sections based on headers
+ */
+function splitIntoSections(markdown: string): Section[] {
+  const lines = markdown.split('\n');
+  const sections: Section[] = [];
+  let currentSection: Section = {
+    title: 'Introduction',
+    content: '',
+    level: 0,
+  };
+
+  for (const line of lines) {
+    // Check for markdown headers
+    const headerMatch = line.match(/^(#{1,4})\s+(.+)$/);
+
+    if (headerMatch) {
+      // Save current section if it has content
+      if (currentSection.content.trim()) {
+        sections.push({ ...currentSection });
+      }
+
+      // Start new section
+      currentSection = {
+        title: headerMatch[2].trim(),
+        content: line + '\n',
+        level: headerMatch[1].length,
+      };
+    } else {
+      currentSection.content += line + '\n';
+    }
+  }
+
+  // Don't forget the last section
+  if (currentSection.content.trim()) {
+    sections.push(currentSection);
+  }
+
+  return sections;
+}
+
+/**
+ * Merge small sections or split large ones to meet target chunk size
+ */
+function normalizeChunks(sections: Section[]): Section[] {
+  const normalized: Section[] = [];
+  let buffer: Section | null = null;
+
+  for (const section of sections) {
+    const sectionSize = section.content.length;
+
+    // If section is too large, split it
+    if (sectionSize > CONFIG.MAX_CHUNK_SIZE) {
+      // Flush buffer first
+      if (buffer) {
+        normalized.push(buffer);
+        buffer = null;
+      }
+
+      // Split large section by paragraphs
+      const paragraphs = section.content.split(/\n\n+/);
+      let currentChunk = '';
+      let chunkIndex = 0;
+
+      for (const para of paragraphs) {
+        if (
+          currentChunk.length + para.length > CONFIG.TARGET_CHUNK_SIZE &&
+          currentChunk.length >= CONFIG.MIN_CHUNK_SIZE
+        ) {
+          normalized.push({
+            title: `${section.title} (Part ${chunkIndex + 1})`,
+            content: currentChunk.trim(),
+            level: section.level,
+          });
+          // Add overlap from end of current chunk
+          const overlapStart = Math.max(
+            0,
+            currentChunk.length - CONFIG.CHUNK_OVERLAP
+          );
+          currentChunk = currentChunk.slice(overlapStart) + '\n\n' + para;
+          chunkIndex++;
+        } else {
+          currentChunk += (currentChunk ? '\n\n' : '') + para;
+        }
+      }
+
+      // Don't forget remaining content
+      if (currentChunk.trim()) {
+        normalized.push({
+          title:
+            chunkIndex > 0
+              ? `${section.title} (Part ${chunkIndex + 1})`
+              : section.title,
+          content: currentChunk.trim(),
+          level: section.level,
+        });
+      }
+    }
+    // If section is small, try to merge with buffer
+    else if (sectionSize < CONFIG.MIN_CHUNK_SIZE) {
+      if (buffer) {
+        // Check if merging would exceed max
+        if (buffer.content.length + sectionSize <= CONFIG.MAX_CHUNK_SIZE) {
+          buffer.content += '\n\n' + section.content;
+          // Keep buffer.title unchanged (original section title)
+        } else {
+          // Flush buffer and start new one
+          normalized.push(buffer);
+          buffer = { ...section };
+        }
+      } else {
+        buffer = { ...section };
+      }
+    }
+    // Section is good size, add it directly
+    else {
+      if (buffer) {
+        // Try to merge buffer with this section
+        if (buffer.content.length + sectionSize <= CONFIG.MAX_CHUNK_SIZE) {
+          normalized.push({
+            ...buffer,
+            content: buffer.content + '\n\n' + section.content,
+          });
+          buffer = null;
+        } else {
+          normalized.push(buffer);
+          normalized.push(section);
+          buffer = null;
+        }
+      } else {
+        normalized.push(section);
+      }
+    }
+  }
+
+  // Flush remaining buffer
+  if (buffer) {
+    normalized.push(buffer);
+  }
+
+  return normalized;
+}
+
+/**
+ * Convert a policy document into chunks with metadata
+ */
+function chunkDocument(
+  markdown: string,
+  metadata: PolicyMetadata,
+  filename: string
+): PolicyChunk[] {
+  const policyCode = extractPolicyCode(metadata.url) || 'unknown';
+
+  // Split into sections
+  const sections = splitIntoSections(markdown);
+
+  // Normalize chunk sizes
+  const normalizedSections = normalizeChunks(sections);
+
+  // Convert to PolicyChunks with metadata
+  const chunks: PolicyChunk[] = normalizedSections.map((section, index) => ({
+    id: `${policyCode}-chunk-${index}`,
+    content: section.content,
+    metadata: {
+      policyCode,
+      policyUrl: metadata.url,
+      policyTitle: metadata.title,
+      chunkIndex: index,
+      totalChunks: normalizedSections.length,
+      sectionTitle: section.title,
+      referenceNumber: `${metadata.referenceNumber}${metadata.version ? ` (${metadata.version})` : ''}`,
+      lastUpdated: metadata.lastUpdated,
+      filename,
+    },
+  }));
+
+  return chunks;
+}
+
 // ============================================================
 // PROGRESS TRACKING
 // ============================================================
@@ -147,7 +382,7 @@ class ProgressTracker {
       processedUrls: [],
       skippedUrls: [],
       failedUrls: [],
-      uploadedFiles: [],
+      uploadedChunks: 0,
     };
   }
 
@@ -196,18 +431,16 @@ class ProgressTracker {
     this.save();
   }
 
-  markUploaded(filename: string): void {
-    if (!this.state.uploadedFiles.includes(filename)) {
-      this.state.uploadedFiles.push(filename);
-      this.save();
-    }
+  addUploadedChunks(count: number): void {
+    this.state.uploadedChunks += count;
+    this.save();
   }
 
   getStats(): {
     processed: number;
     skipped: number;
     failed: number;
-    uploaded: number;
+    uploadedChunks: number;
     remaining: number;
   } {
     const permanentlyFailed = this.state.failedUrls.filter(
@@ -223,7 +456,7 @@ class ProgressTracker {
       processed: this.state.processedUrls.length,
       skipped: this.state.skippedUrls.length,
       failed: permanentlyFailed,
-      uploaded: this.state.uploadedFiles.length,
+      uploadedChunks: this.state.uploadedChunks,
       remaining: Math.max(0, remaining),
     };
   }
@@ -513,75 +746,46 @@ async function scrapePolicyPage(
 }
 
 // ============================================================
-// VECTOR STORE UPLOAD
+// UPSTASH VECTOR UPLOAD
 // ============================================================
 
-async function uploadToVectorStore(
-  openai: OpenAI,
-  vectorStoreId: string,
-  stagingDir: string
+async function uploadChunksToUpstash(
+  vectorIndex: Index,
+  chunks: PolicyChunk[],
+  namespace: string
 ): Promise<{ successful: number; failed: number }> {
-  const files = fs.readdirSync(stagingDir).filter((f) => f.endsWith('.md'));
-
-  if (files.length === 0) {
-    log('No files to upload', 'warn');
+  if (chunks.length === 0) {
     return { successful: 0, failed: 0 };
   }
 
-  log(
-    `Uploading ${files.length} files to vector store ${vectorStoreId}...`,
-    'info'
-  );
-
+  const target = vectorIndex.namespace(namespace);
   let successful = 0;
   let failed = 0;
 
   // Upload in batches
-  for (let i = 0; i < files.length; i += CONFIG.UPLOAD_BATCH_SIZE) {
-    const batch = files.slice(i, i + CONFIG.UPLOAD_BATCH_SIZE);
-    const batchNum = Math.floor(i / CONFIG.UPLOAD_BATCH_SIZE) + 1;
-    const totalBatches = Math.ceil(files.length / CONFIG.UPLOAD_BATCH_SIZE);
-
-    log(
-      `Uploading batch ${batchNum}/${totalBatches} (${batch.length} files)...`,
-      'info'
-    );
+  for (let i = 0; i < chunks.length; i += CONFIG.UPLOAD_BATCH_SIZE) {
+    const batch = chunks.slice(i, i + CONFIG.UPLOAD_BATCH_SIZE);
 
     try {
-      // Create file streams for batch upload
-      const fileStreams = batch.map((filename) => {
-        const filePath = path.join(stagingDir, filename);
-        return fs.createReadStream(filePath);
-      });
-
-      // Upload and poll for completion
-      const fileBatch = await openai.vectorStores.fileBatches.uploadAndPoll(
-        vectorStoreId,
-        { files: fileStreams }
+      // Upstash upsert with data field for automatic embedding
+      await target.upsert(
+        batch.map((chunk) => ({
+          id: chunk.id,
+          data: chunk.content, // Upstash generates embedding from this
+          metadata: chunk.metadata,
+        }))
       );
 
-      if (fileBatch.status === 'completed') {
-        successful += batch.length;
-        log(
-          `Batch ${batchNum} completed: ${batch.length} files uploaded`,
-          'success'
-        );
-      } else {
-        // Some files may have failed
-        log(`Batch ${batchNum} status: ${fileBatch.status}`, 'warn');
-        // Count as partial success
-        successful += Math.floor(batch.length / 2);
-        failed += Math.ceil(batch.length / 2);
-      }
+      successful += batch.length;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      log(`Batch ${batchNum} failed: ${message}`, 'error');
+      log(`Batch upload failed: ${message}`, 'error');
       failed += batch.length;
     }
 
     // Small delay between batches
-    if (i + CONFIG.UPLOAD_BATCH_SIZE < files.length) {
-      await sleep(1000);
+    if (i + CONFIG.UPLOAD_BATCH_SIZE < chunks.length) {
+      await sleep(200);
     }
   }
 
@@ -594,31 +798,26 @@ async function uploadToVectorStore(
 
 async function main(): Promise<void> {
   const isTestMode = process.argv.includes('--test');
-  const vectorStoreId = isTestMode
-    ? CONFIG.TEST_VECTOR_STORE_ID
-    : CONFIG.PROD_VECTOR_STORE_ID;
+  const namespace = parseNamespaceArg();
 
   console.log(`
 ╔════════════════════════════════════════════════════════════╗
-║  NSW DoE Policy Extraction Script                          ║
+║  NSW DoE Policy Extraction Script (Upstash Vector)         ║
 ╠════════════════════════════════════════════════════════════╣
 ║  Mode: ${isTestMode ? 'TEST (5 policies)'.padEnd(49) : 'PRODUCTION (all policies)'.padEnd(49)}║
-║  Vector Store: ${vectorStoreId.padEnd(41)}║
+║  Namespace: ${namespace.padEnd(44)}║
+║  Chunking: Section-aware (~512 tokens per chunk)           ║
 ╚════════════════════════════════════════════════════════════╝
 `);
 
-  // Initialize OpenAI client
-  const openai = new OpenAI();
-
-  // Verify vector store exists
+  // Initialize Upstash Vector client
+  let vectorIndex: Index;
   try {
-    const store = await openai.vectorStores.retrieve(vectorStoreId);
-    log(`Vector store verified: ${store.name || store.id}`, 'success');
+    vectorIndex = createVectorIndex();
+    log('Upstash Vector client initialized', 'success');
   } catch (error) {
-    log(
-      `Cannot access vector store ${vectorStoreId}. Check OPENAI_API_KEY.`,
-      'error'
-    );
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    log(`Failed to initialize Upstash Vector: ${message}`, 'error');
     process.exit(1);
   }
 
@@ -647,9 +846,11 @@ async function main(): Promise<void> {
     log(`Test mode: limited to ${policyUrls.length} policies`, 'info');
   }
 
-  // Phase 2: Extract policies
-  log('Starting policy extraction...', 'info');
+  // Phase 2: Extract and chunk policies
+  log('Starting policy extraction and chunking...', 'info');
   const startTime = Date.now();
+
+  const allChunks: PolicyChunk[] = [];
 
   for (let i = 0; i < policyUrls.length; i++) {
     const url = policyUrls[i];
@@ -673,10 +874,19 @@ async function main(): Promise<void> {
         const filename = `${policyCode}--${sanitizeFilename(result.metadata.title)}.md`;
         const filePath = path.join(CONFIG.STAGING_DIR, filename);
 
-        // Save markdown file
+        // Save markdown file (for reference/debugging)
         fs.writeFileSync(filePath, result.markdown);
+
+        // Chunk the document
+        const chunks = chunkDocument(
+          result.markdown,
+          result.metadata,
+          filename
+        );
+        allChunks.push(...chunks);
+
         progress.markProcessed(url);
-        log(`  → Saved: ${filename}`, 'success');
+        log(`  → Saved: ${filename} (${chunks.length} chunks)`, 'success');
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -691,14 +901,24 @@ async function main(): Promise<void> {
   }
 
   const extractionTime = Math.round((Date.now() - startTime) / 1000);
-  log(`Extraction completed in ${extractionTime}s`, 'success');
-
-  // Phase 3: Upload to vector store
-  const { successful, failed } = await uploadToVectorStore(
-    openai,
-    vectorStoreId,
-    CONFIG.STAGING_DIR
+  log(
+    `Extraction completed in ${extractionTime}s (${allChunks.length} total chunks)`,
+    'success'
   );
+
+  // Phase 3: Upload chunks to Upstash Vector
+  log(
+    `Uploading ${allChunks.length} chunks to Upstash (${namespace})...`,
+    'info'
+  );
+
+  const { successful, failed } = await uploadChunksToUpstash(
+    vectorIndex,
+    allChunks,
+    namespace
+  );
+
+  progress.addUploadedChunks(successful);
 
   // Final summary
   const stats = progress.getStats();
@@ -706,13 +926,15 @@ async function main(): Promise<void> {
 ╔════════════════════════════════════════════════════════════╗
 ║  EXTRACTION SUMMARY                                        ║
 ╠════════════════════════════════════════════════════════════╣
-║  Total policies in sitemap: ${stats.processed + stats.skipped + stats.failed}
-║  Successfully extracted:    ${stats.processed.toString().padEnd(30)}║
-║  Skipped (staff-only):      ${stats.skipped.toString().padEnd(30)}║
-║  Failed:                    ${stats.failed.toString().padEnd(30)}║
+║  Total policies in sitemap: ${(stats.processed + stats.skipped + stats.failed).toString().padEnd(28)}║
+║  Successfully extracted:    ${stats.processed.toString().padEnd(28)}║
+║  Skipped (staff-only):      ${stats.skipped.toString().padEnd(28)}║
+║  Failed:                    ${stats.failed.toString().padEnd(28)}║
 ╠════════════════════════════════════════════════════════════╣
-║  Files uploaded to vector store: ${successful.toString().padEnd(25)}║
-║  Upload failures:                ${failed.toString().padEnd(25)}║
+║  Total chunks created:      ${allChunks.length.toString().padEnd(28)}║
+║  Chunks uploaded:           ${successful.toString().padEnd(28)}║
+║  Upload failures:           ${failed.toString().padEnd(28)}║
+║  Namespace:                 ${namespace.padEnd(28)}║
 ╚════════════════════════════════════════════════════════════╝
 `);
 

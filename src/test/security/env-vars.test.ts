@@ -63,7 +63,8 @@ describe('Environment Variable Security', () => {
       const requiredVars = [
         'OPENAI_API_KEY',
         'OPENAI_PROJECT_ID',
-        'OPENAI_VECTOR_STORE_ID',
+        'UPSTASH_VECTOR_REST_URL',
+        'UPSTASH_VECTOR_REST_TOKEN',
         'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY',
         'CLERK_SECRET_KEY',
         'KV_REST_API_URL',
@@ -78,28 +79,31 @@ describe('Environment Variable Security', () => {
     });
   });
 
-  describe('Vector Store ID configuration', () => {
-    it('should read VECTOR_STORE_ID from environment variable', () => {
-      const agentConfigPath = path.join(
+  describe('Upstash Vector configuration', () => {
+    it('should have Upstash Vector client in upstash-vector.ts', () => {
+      const upstashVectorPath = path.join(
         process.cwd(),
-        'src/lib/agent-config.ts'
+        'src/lib/upstash-vector.ts'
       );
-      const agentConfigContent = fs.readFileSync(agentConfigPath, 'utf-8');
+      const upstashVectorContent = fs.readFileSync(upstashVectorPath, 'utf-8');
 
-      expect(agentConfigContent).toContain(
-        'process.env.OPENAI_VECTOR_STORE_ID'
+      expect(upstashVectorContent).toContain(
+        'process.env.UPSTASH_VECTOR_REST_URL'
+      );
+      expect(upstashVectorContent).toContain(
+        'process.env.UPSTASH_VECTOR_REST_TOKEN'
       );
     });
 
-    it('should have fallback for VECTOR_STORE_ID', () => {
+    it('should use policySearchTool in agent config', () => {
       const agentConfigPath = path.join(
         process.cwd(),
         'src/lib/agent-config.ts'
       );
       const agentConfigContent = fs.readFileSync(agentConfigPath, 'utf-8');
 
-      // Should have fallback value
-      expect(agentConfigContent).toContain('||');
+      expect(agentConfigContent).toContain('policySearchTool');
+      expect(agentConfigContent).toContain("from './upstash-vector'");
     });
   });
 

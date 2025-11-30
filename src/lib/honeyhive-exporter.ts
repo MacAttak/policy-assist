@@ -115,6 +115,21 @@ interface HoneyHiveEvent {
 }
 
 /**
+ * Convert a span ID (e.g., "span_abc123def456") to a valid UUID format
+ * HoneyHive API requires event_id to be a UUID
+ */
+function spanIdToUUID(spanId: string): string {
+  // Remove the "span_" prefix if present
+  const hexPart = spanId.replace(/^span_/, '');
+
+  // Pad or truncate to 32 hex characters (128 bits for UUID)
+  const padded = hexPart.padEnd(32, '0').slice(0, 32);
+
+  // Format as UUID: 8-4-4-4-12
+  return `${padded.slice(0, 8)}-${padded.slice(8, 12)}-${padded.slice(12, 16)}-${padded.slice(16, 20)}-${padded.slice(20, 32)}`;
+}
+
+/**
  * Custom exporter that forwards @openai/agents traces to HoneyHive
  */
 export class HoneyHiveTracingExporter implements TracingExporter {
@@ -213,28 +228,48 @@ export class HoneyHiveTracingExporter implements TracingExporter {
           : Date.now();
         const duration = endTime - startTime;
 
-        events.push({
+        // Convert span IDs to UUIDs (HoneyHive requires UUID format for event_id)
+        const eventId = spanIdToUUID(span.spanId);
+        // parent_id: use session_id (already UUID) or convert span parent ID
+        const parentId = span.parentId
+          ? spanIdToUUID(span.parentId)
+          : this.sessionId;
+
+        // Build event object - ensure all required fields have valid values
+        const event: HoneyHiveEvent = {
           project: this.project,
-          source: process.env.VERCEL_ENV || 'development',
+          source:
+            process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
           event_name: eventData.name || spanData.type,
           event_type: eventType,
-          event_id: span.spanId,
+          event_id: eventId,
           session_id: this.sessionId,
-          parent_id: span.parentId || this.sessionId,
+          parent_id: parentId,
           config: eventData.config || {},
           inputs: eventData.inputs || {},
-          outputs: eventData.outputs,
-          error: span.error?.message,
           start_time: startTime,
           end_time: endTime,
           duration: duration,
           metadata: {
             trace_id: span.traceId,
             span_type: spanData.type,
+            original_span_id: span.spanId, // Keep original for debugging
             ...eventData.metadata,
           },
-          metrics: eventData.metrics,
-        });
+        };
+
+        // Only include optional fields if they have values (avoid undefined/null in JSON)
+        if (eventData.outputs && Object.keys(eventData.outputs).length > 0) {
+          event.outputs = eventData.outputs;
+        }
+        if (span.error?.message) {
+          event.error = span.error.message;
+        }
+        if (eventData.metrics && Object.keys(eventData.metrics).length > 0) {
+          event.metrics = eventData.metrics;
+        }
+
+        events.push(event);
       }
 
       if (events.length > 0) {
@@ -252,9 +287,11 @@ export class HoneyHiveTracingExporter implements TracingExporter {
 
   /**
    * Map @openai/agents span types to HoneyHive event types
+   * HoneyHive API expects uppercase event types: 'model', 'tool', 'chain'
+   * (lowercase is actually correct per API docs - the example shows "MODEL" but accepts lowercase)
    */
-  private mapSpanType(sdkType: string): string {
-    const typeMap: Record<string, string> = {
+  private mapSpanType(sdkType: string): 'model' | 'tool' | 'chain' {
+    const typeMap: Record<string, 'model' | 'tool' | 'chain'> = {
       agent: 'chain',
       generation: 'model',
       function: 'tool',
@@ -387,12 +424,20 @@ export class HoneyHiveTracingExporter implements TracingExporter {
     if (events.length > 0) {
       const sample = events[0];
       honeyhiveLogger.debug('Sample event summary', {
+        project: sample.project,
+        source: sample.source,
         event_name: sample.event_name,
         event_type: sample.event_type,
+        event_id: sample.event_id,
+        session_id: sample.session_id,
+        parent_id: sample.parent_id,
         duration: sample.duration,
         hasError: !!sample.error,
+        hasConfig: !!sample.config && Object.keys(sample.config).length > 0,
         inputKeys: Object.keys(sample.inputs || {}),
-        outputKeys: Object.keys(sample.outputs || {}),
+        outputKeys: sample.outputs ? Object.keys(sample.outputs) : [],
+        start_time: sample.start_time,
+        end_time: sample.end_time,
       });
     }
 

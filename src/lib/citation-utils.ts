@@ -112,7 +112,7 @@ export interface FormattedResult {
 
 /**
  * Extract policy URLs from response text using regex patterns
- * Handles URLs embedded in file_search results marked with **Policy URL:**
+ * Handles URLs embedded in search_policies results or markdown links
  *
  * Note: Regex patterns are designed to avoid ReDoS vulnerabilities by using
  * bounded character classes and avoiding nested quantifiers with backtracking.
@@ -179,7 +179,7 @@ export function formatCitationsWithLinks(
     };
   }
 
-  // Extract any existing URLs from the response (from file_search results)
+  // Extract any existing URLs from the response (from search_policies results)
   const existingUrls = extractUrlsFromText(response);
 
   // Build markdown reference links
