@@ -7,7 +7,7 @@ import { trace } from '@opentelemetry/api';
 import { apiLogger } from '@/lib/logger';
 
 export const runtime = 'nodejs'; // Agent SDK requires Node runtime
-export const maxDuration = 60; // 60 second timeout for agentic RAG processing
+export const maxDuration = 180; // 180 second timeout for complex agentic RAG processing
 
 export async function POST(req: NextRequest) {
   const tracer = trace.getTracer('policy-chatbot');
