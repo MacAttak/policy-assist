@@ -68,7 +68,10 @@ function extractPolicyUrls(
           for (const policy of parsed.policies) {
             if (policy.policyCode && policy.policyUrl) {
               const normalizedCode = policy.policyCode.toLowerCase();
-              if (!policyUrls.has(normalizedCode) && isValidPolicyUrl(policy.policyUrl)) {
+              if (
+                !policyUrls.has(normalizedCode) &&
+                isValidPolicyUrl(policy.policyUrl)
+              ) {
                 policyUrls.set(normalizedCode, policy.policyUrl);
               }
             }

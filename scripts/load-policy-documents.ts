@@ -181,7 +181,11 @@ function parseNamespaceArg(): string {
 function splitIntoSections(markdown: string): Section[] {
   const lines = markdown.split('\n');
   const sections: Section[] = [];
-  let currentSection: Section = { title: 'Introduction', content: '', level: 0 };
+  let currentSection: Section = {
+    title: 'Introduction',
+    content: '',
+    level: 0,
+  };
 
   for (const line of lines) {
     // Check for markdown headers
@@ -874,14 +878,15 @@ async function main(): Promise<void> {
         fs.writeFileSync(filePath, result.markdown);
 
         // Chunk the document
-        const chunks = chunkDocument(result.markdown, result.metadata, filename);
+        const chunks = chunkDocument(
+          result.markdown,
+          result.metadata,
+          filename
+        );
         allChunks.push(...chunks);
 
         progress.markProcessed(url);
-        log(
-          `  → Saved: ${filename} (${chunks.length} chunks)`,
-          'success'
-        );
+        log(`  → Saved: ${filename} (${chunks.length} chunks)`, 'success');
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -902,7 +907,10 @@ async function main(): Promise<void> {
   );
 
   // Phase 3: Upload chunks to Upstash Vector
-  log(`Uploading ${allChunks.length} chunks to Upstash (${namespace})...`, 'info');
+  log(
+    `Uploading ${allChunks.length} chunks to Upstash (${namespace})...`,
+    'info'
+  );
 
   const { successful, failed } = await uploadChunksToUpstash(
     vectorIndex,

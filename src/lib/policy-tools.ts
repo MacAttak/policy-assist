@@ -28,7 +28,9 @@ export const gradeDocuments = tool({
     query: z.string().describe('The original user query'),
     documents: z
       .string()
-      .describe('The retrieved document content from search_policies to evaluate'),
+      .describe(
+        'The retrieved document content from search_policies to evaluate'
+      ),
   }),
   async execute({ query, documents }) {
     policyLogger.debug('Grading documents for relevance', {
