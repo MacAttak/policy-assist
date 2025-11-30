@@ -256,7 +256,9 @@ async function executeAgentRun(
   });
   const runner = new Runner(runnerConfig);
   // Set maxTurns as safety net (default is 10, our Corrective RAG workflow needs 8+ turns)
-  const result = await runner.run(policyAgent, fullHistory, { maxTurns: AGENT_MAX_TURNS });
+  const result = await runner.run(policyAgent, fullHistory, {
+    maxTurns: AGENT_MAX_TURNS,
+  });
 
   return { result, fullHistory, modelSelection };
 }
@@ -368,7 +370,9 @@ export async function* runPolicyAgentStream(
                 accumulatedContent += newContent;
                 yield { type: 'content', content: newContent };
                 // Natural reading speed delay (30ms per chunk)
-                await new Promise((resolve) => setTimeout(resolve, STREAM_CHUNK_DELAY_MS));
+                await new Promise((resolve) =>
+                  setTimeout(resolve, STREAM_CHUNK_DELAY_MS)
+                );
               }
             }
           } else if (event.type === 'agent_stream_event') {
@@ -383,7 +387,9 @@ export async function* runPolicyAgentStream(
               if (newContent && newContent.length > 0) {
                 accumulatedContent += newContent;
                 yield { type: 'content', content: newContent };
-                await new Promise((resolve) => setTimeout(resolve, STREAM_CHUNK_DELAY_MS));
+                await new Promise((resolve) =>
+                  setTimeout(resolve, STREAM_CHUNK_DELAY_MS)
+                );
               }
             }
           } else if (event.type === 'done' || event.type === 'complete') {
@@ -517,7 +523,10 @@ export async function* runPolicyAgentStream(
           }
 
           // Yield chunk when we reach the word limit or hit punctuation
-          if (chunkWordCount >= STREAM_WORDS_PER_CHUNK || /[.!?]\s*$/.test(word)) {
+          if (
+            chunkWordCount >= STREAM_WORDS_PER_CHUNK ||
+            /[.!?]\s*$/.test(word)
+          ) {
             const chunk = currentChunk.join('');
             if (chunk.trim()) {
               accumulatedContent += chunk;

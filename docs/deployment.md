@@ -37,12 +37,12 @@ Project Settings → Environment Variables
 
 #### 1. OpenAI Configuration
 
-| Variable                     | Production | Preview | Description                             |
-| ---------------------------- | ---------- | ------- | --------------------------------------- |
-| `OPENAI_API_KEY`             | ✓          | ✓       | OpenAI API key from platform.openai.com |
-| `OPENAI_PROJECT_ID`          | ✓          | ✓       | Optional: OpenAI project ID             |
-| `UPSTASH_VECTOR_REST_URL`    | ✓          | ✓       | Upstash Vector Store REST URL           |
-| `UPSTASH_VECTOR_REST_TOKEN`  | ✓          | ✓       | Upstash Vector Store REST token         |
+| Variable                    | Production | Preview | Description                             |
+| --------------------------- | ---------- | ------- | --------------------------------------- |
+| `OPENAI_API_KEY`            | ✓          | ✓       | OpenAI API key from platform.openai.com |
+| `OPENAI_PROJECT_ID`         | ✓          | ✓       | Optional: OpenAI project ID             |
+| `UPSTASH_VECTOR_REST_URL`   | ✓          | ✓       | Upstash Vector Store REST URL           |
+| `UPSTASH_VECTOR_REST_TOKEN` | ✓          | ✓       | Upstash Vector Store REST token         |
 
 **Notes:**
 

@@ -122,18 +122,18 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ## Environment Variables
 
-| Variable                            | Description                                  |
-| ----------------------------------- | -------------------------------------------- |
-| `OPENAI_API_KEY`                    | OpenAI API key                               |
-| `OPENAI_PROJECT_ID`                 | OpenAI project ID (optional)                 |
-| `UPSTASH_VECTOR_REST_URL`           | Upstash Vector Store REST URL                |
-| `UPSTASH_VECTOR_REST_TOKEN`         | Upstash Vector Store REST token              |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                             |
-| `CLERK_SECRET_KEY`                  | Clerk secret key                             |
-| `KV_REST_API_URL`                   | Vercel KV URL                                |
-| `KV_REST_API_TOKEN`                 | Vercel KV token                              |
-| `HONEYHIVE_API_KEY`                 | HoneyHive observability key                  |
-| `HONEYHIVE_PROJECT`                 | HoneyHive project name                       |
+| Variable                            | Description                     |
+| ----------------------------------- | ------------------------------- |
+| `OPENAI_API_KEY`                    | OpenAI API key                  |
+| `OPENAI_PROJECT_ID`                 | OpenAI project ID (optional)    |
+| `UPSTASH_VECTOR_REST_URL`           | Upstash Vector Store REST URL   |
+| `UPSTASH_VECTOR_REST_TOKEN`         | Upstash Vector Store REST token |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk public key                |
+| `CLERK_SECRET_KEY`                  | Clerk secret key                |
+| `KV_REST_API_URL`                   | Vercel KV URL                   |
+| `KV_REST_API_TOKEN`                 | Vercel KV token                 |
+| `HONEYHIVE_API_KEY`                 | HoneyHive observability key     |
+| `HONEYHIVE_PROJECT`                 | HoneyHive project name          |
 
 ## Policy Extraction
 

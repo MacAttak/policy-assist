@@ -122,12 +122,19 @@ export async function POST(req: NextRequest) {
                         ...agentHistory,
                         {
                           role: 'user' as const,
-                          content: [{ type: 'input_text' as const, text: message }],
+                          content: [
+                            { type: 'input_text' as const, text: message },
+                          ],
                         },
                         {
                           role: 'assistant' as const,
                           status: 'completed' as const,
-                          content: [{ type: 'output_text' as const, text: finalContent }],
+                          content: [
+                            {
+                              type: 'output_text' as const,
+                              text: finalContent,
+                            },
+                          ],
                         },
                       ];
 

@@ -62,7 +62,10 @@ export function sanitizeLogData<T>(data: T): T {
 
     if (isSensitive) {
       sanitized[key] = '***REDACTED***';
-    } else if (typeof dataRecord[key] === 'object' && dataRecord[key] !== null) {
+    } else if (
+      typeof dataRecord[key] === 'object' &&
+      dataRecord[key] !== null
+    ) {
       // Recursively sanitize nested objects
       sanitized[key] = sanitizeLogData(dataRecord[key]);
     } else {
